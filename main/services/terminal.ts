@@ -27,6 +27,42 @@ const MAX_TERMINALS = 12;
 /** Output is coalesced so a chatty process can't flood IPC with tiny messages. */
 const FLUSH_MS = 8;
 const FLUSH_BYTES = 64 * 1024;
+/** zsh, fish, and bash 5.1+ switch on bracketed paste once their line editor is ready to read. */
+const READY_SIGNAL = "\x1b[?2004h";
+/** Shells that always send READY_SIGNAL: trust only that, never a pause in their output. */
+const SIGNALS_READY = new Set(["zsh", "fish"]);
+/** Other shells: send once output has paused this long. */
+const QUIET_MS = 80;
+/** Never wait longer than this. */
+const READY_CAP_MS = 5000;
+
+/** Helper to fix the doubled command issue. */
+function sendWhenReady(proc: pty.IPty, shellname: string, text: string): void {
+  let sent = false;
+  let recentCmd = "";
+  let quiet: NodeJS.Timeout | undefined;
+  const send = () => {
+  if (sent) return;
+  sent = true;
+  clearTimeout(quiet);
+  clearTimeout(cap);
+  sub.dispose();
+  setTimeout(() => {
+    try {
+      proc.write(text);
+    }catch { /** The shell already exited. */ }
+  }, 15);
+    };
+
+  const sub = proc.onData((data) => {
+    recentCmd = (recentCmd + data).slice(-64);
+    if (recentCmd.includes(READY_SIGNAL)) return send();
+    if (SIGNALS_READY.has(shellname)) return;
+    clearTimeout(quiet);
+    quiet = setTimeout(send, QUIET_MS);
+  });
+  const cap = setTimeout(send, READY_CAP_MS);
+}
 
 interface Session {
   proc: pty.IPty;
@@ -127,7 +163,8 @@ export function createTerminal(options: CreateTerminalOptions): CreatedTerminal 
     events?.onExit(id, exitCode);
   });
 
-  if (options.command) proc.write(`${options.command}\r`);
+  if (options.command) sendWhenReady(proc, path.parse(shell).name, `${options.command}\r`);
+  
   return {
     id,
     cwd,
