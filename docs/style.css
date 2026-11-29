@@ -12,7 +12,8 @@
   --claude: #e5732e;
   --codex: #3b8eea;
   --cursor: #9a6fd6;
-  --opencode: #3aa676;
+  --opencode: #d9a520;
+  --antigravity: #d05bb4;
   --sans: "Inter", ui-sans-serif, system-ui, -apple-system, sans-serif;
   --mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, monospace;
   --gutter: max(20px, env(safe-area-inset-left, 0px));
@@ -21,10 +22,12 @@
   --inset: calc(var(--gutter) + clamp(0px, 4vw, 64px));
 }
 * { box-sizing: border-box; }
-html { background: var(--ink); scroll-behavior: smooth; }
+/* clip, not hidden: mobile Safari still pans sideways under body { overflow-x: hidden }, and the
+   hero and section glows reach past the viewport. clip also keeps the sticky bar working. */
+html { background: var(--ink); scroll-behavior: smooth; overflow-x: clip; }
 body {
   margin: 0; color: var(--white); font: 400 16px/1.6 var(--sans);
-  -webkit-font-smoothing: antialiased; overflow-x: hidden;
+  -webkit-font-smoothing: antialiased; overflow-x: clip;
 }
 a { color: inherit; }
 :focus-visible { outline: 2px solid var(--cyan); outline-offset: 3px; border-radius: 6px; }
@@ -115,6 +118,7 @@ p { margin: 0; text-wrap: pretty; }
 .dot.codex { background: var(--codex); }
 .dot.cursor { background: var(--cursor); }
 .dot.opencode { background: var(--opencode); }
+.dot.antigravity { background: var(--antigravity); }
 .dia { display: inline-block; width: 8px; height: 8px; transform: rotate(45deg); border: 1.5px solid var(--lavender); margin-right: 7px; }
 
 /* Thread markers */
@@ -169,6 +173,7 @@ p { margin: 0; text-wrap: pretty; }
 .shot figcaption { margin-top: 14px; }
 
 #handoff { max-width: 1060px; }
+.split > * { min-width: 0; }
 .split { display: grid; grid-template-columns: 1fr 1.1fr; gap: 48px; margin-top: 34px; align-items: start; }
 .steps { list-style: none; margin: 0; padding: 0; counter-reset: s; display: grid; gap: 26px; }
 .steps li { counter-increment: s; display: grid; grid-template-columns: 44px 1fr; }

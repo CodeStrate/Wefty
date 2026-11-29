@@ -6,7 +6,8 @@ import "@xterm/xterm/css/xterm.css";
 
 import { resizeTerminal, writeTerminal } from "../../lib/terminal-api";
 import { attachTerminal } from "../../lib/terminal-bus";
-
+import { isMac } from "@renderer/lib/os-labels";
+import { copyText } from "@renderer/lib/library-api";
 /**
  * xterm.js kept, with ghostty-web as a drop in later option.
  */
@@ -31,7 +32,7 @@ export function TerminalView({ id, visible }: TerminalViewProps) {
     try {
       term = new Terminal({
         fontSize: 12.5,
-        fontFamily: 'ui-monospace, "SF Mono", Menlo, Monaco, monospace',
+        fontFamily: 'ui-monospace, "SF Mono", Menlo, Monaco, "Cascadia Mono", Consolas, "DejaVu Sans Mono", "Liberation Mono", monospace',
         cursorBlink: true,
         scrollback: 10_000,
         allowProposedApi: false,
@@ -41,6 +42,29 @@ export function TerminalView({ id, visible }: TerminalViewProps) {
       fit = new FitAddon();
       term.loadAddon(fit);
       term.open(host);
+      term.attachCustomKeyEventHandler((event) => {
+       /** xterm sends Enter's \r on Shift+Enter so agents can't do newline. Fix is to map
+        * Ctrl+J (\n) when Shift+Enter is pressed. */
+      const onlyShiftKey = event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey
+      if (event.type === "keydown" && event.key === "Enter" && onlyShiftKey){
+        void writeTerminal(id, "\n").catch(() => undefined);
+        return false;
+      }
+
+       // Windows and Linux terminals copy and paste with Ctrl+Shift+C/V, leaving plain Ctrl+C as
+      // the interrupt. (macOS uses Cmd+C/V through the Edit menu.)
+      if (!isMac && event.ctrlKey && event.shiftKey && !event.altKey && !event.metaKey) {
+        if (event.code === "KeyC") {
+          if (term.hasSelection()) void copyText(term.getSelection()).catch(() => undefined);
+          return false;
+        }
+        if (event.code === "KeyV") {
+          // Let chromium's Ctrl+Shift+V reach xterm's input i.e. native paste. xterm just can't send ^V.
+          return false;
+        }
+      }
+      return true;
+     })
     } catch (reason) {
       console.error("[terminal] failed to start", reason);
       setError(reason instanceof Error ? reason.message : String(reason));

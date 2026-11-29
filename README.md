@@ -23,7 +23,7 @@ Wefty does three things:
 
 It isn't an agent and it isn't a sync service. It reads and writes **your local files**, runs your shell in its terminal, and does nothing else.
 
-> **Alpha.** Builds are unsigned and Cursor, Opencode, and Antigravity support is untested. Expect rough edges, and [issues](https://github.com/CodeStrate/Wefty/issues) are very welcome.
+> **Beta.** Builds are unsigned, so macOS and Windows ask once before the first launch (see [Download](#download)). macOS builds are ad-hoc signed only so they no longer show as "damaged". Cursor support is untested. Expect rough edges, and [issues](https://github.com/CodeStrate/Wefty/issues) are very welcome.
 
 [Download](#download) · [Updates](#updates) · [Features](#features) · [Harnesses](#supported-harnesses) · [Build from Source](#build-from-source) · [How It Works](#how-it-works) · [Privacy](#privacy) · [Stack](#stack) · [Development](#development) · [Contributing](#contributing) · [Roadmap](#roadmap)
 
@@ -34,10 +34,10 @@ You're deep in a session and Claude Code hits its usage limit, or the provider h
 With Wefty:
 
 1. Open the session (it's already in the library, since Wefty watches the agents' folders).
-2. **⋯ → Continue in Codex** (or Claude Code, the other way round).
-3. Wefty builds a Markdown handoff from the transcript (the original goal, open threads, the last turns, files touched, related memories), saves it in its own data folder, and starts the other agent in your project with *"Read this handoff and continue."*
+2. **⋯ → Continue In ▸** and pick another agent: Claude Code, Codex, Opencode, or Antigravity.
+3. Wefty builds a Markdown handoff from the transcript (the original goal, the last actions with their output, open threads, the last turns, files touched, related memories), saves it in its own data folder, and starts the other agent in your project with *"Read this handoff and continue."*
 
-Your repository is never touched: no handoff file, no commit, no branch. The same works for any session, not just interrupted ones: copy the handoff, or drop its path into any agent's prompt.
+The handoff flags failed commands, says when the session stopped mid-action, and tells the next agent to check `git status` and `git diff` first, so work in progress isn't lost. Your repository is never touched: no handoff file, no commit, no branch. The same works for any session, not just interrupted ones: copy the handoff, or drop its path into any agent's prompt.
 
 ## vs Each Harness's Own History
 
@@ -51,18 +51,18 @@ Every harness can already list and resume its own sessions. Wefty is for the wor
 | Search transcripts | Varies | Across titles, prompts, paths, and projects; plus search inside a transcript |
 | Edit memory and context files | By hand | Built-in editor with preview |
 | Resume a session | Yes, in that harness | Yes, in a built-in terminal, in the session's own folder |
-| Continue in a *different* harness | No | Yes, one click, built from the transcript (Claude Code ↔ Codex) |
+| Continue in a *different* harness | No | Yes, one click, built from the transcript (Claude Code, Codex, Opencode, Antigravity) |
 | Prepare for a handoff | Write notes or commit WIP yourself | Nothing. The transcript on disk is enough |
 
 ## Download
 
 Grab the latest build from [Releases](https://github.com/CodeStrate/Wefty/releases).
 
-| OS | File | First launch (unsigned alpha) |
+| OS | File | First launch |
 |---|---|---|
 | macOS (Apple Silicon) | `.dmg` or `.zip` | Open it once, then **System Settings → Privacy & Security → Open Anyway**. Builds before 0.2.0 said "damaged" instead: run `xattr -cr /Applications/Wefty.app` |
 | Windows 10/11 | `.exe` installer | SmartScreen: **More info → Run anyway** |
-| Ubuntu / Debian | `.deb` | `sudo apt install ./Wefty_*.deb` |
+| Ubuntu / Debian | `.deb` | `sudo apt install ./wefty_*.deb` |
 | Any Linux | `.AppImage` | `chmod +x Wefty-*.AppImage && ./Wefty-*.AppImage` |
 
 The tour starts on first launch; replay it any time from **Help → Show Tour**.
@@ -73,10 +73,10 @@ Wefty checks GitHub releases once a day for a newer version. When one is out, a 
 
 To update, download the new version and install it over the old one. Your library, settings, and handoffs stay as they are.
 
-Limitations while Wefty is in alpha:
+Limitations while Wefty is in beta:
 
 - **No in-place updates yet.** Wefty tells you a new version is out and links the right installer, but you install it yourself. macOS doesn't let an unsigned app replace itself, so updating in place waits for signed builds (see the [Roadmap](#roadmap)); Windows and the AppImage will get it first.
-- **`.deb` installs** update by installing the new package (`sudo apt install ./Wefty_*.deb`), not from inside the app.
+- **`.deb` installs** update by installing the new package (`sudo apt install ./wefty_*.deb`), not from inside the app.
 - **Checks run while Wefty is open:** shortly after launch, then once a day. A closed app doesn't check, and the schedule can't be changed yet.
 - **It needs to reach GitHub.** Offline or behind a firewall, the daily check fails quietly; **Check for Updates…** says it couldn't connect.
 - **Builds from source don't check on their own**, since their version isn't a release. **Check for Updates…** still works.
@@ -92,12 +92,12 @@ Limitations while Wefty is in alpha:
 | Transcript reader | Grouped tool calls, search inside the conversation, hide tools, newest-first, copy any message |
 | Memory editor | Preview / edit with ⌘S / Ctrl+S; follows links between memory files |
 | Terminal | Tabbed login shells in a side panel, titled by shell and folder (`zsh - my-project`). Resume Claude Code, Codex, Opencode, and Antigravity sessions in their own folder |
-| Handoff | A no-AI Markdown brief of a session: goal, open threads, last turns, files touched, related memories. Copy it, insert its path in the terminal, or **Continue In** Claude Code, Codex, Opencode, or Antigravity |
+| Handoff | A no-AI Markdown brief of a session: goal, last actions with their output (failed commands flagged), open threads, last turns, files touched, related memories. Copy it, insert its path in the terminal, or **Continue In** Claude Code, Codex, Opencode, or Antigravity |
 | Drag and drop | Drag rows, timeline bars, or graph nodes onto the terminal to type a path or resume command (nothing runs until Enter). Drop session or memory files from your file manager to open them |
 | Themes | Wefty (translucent, follows Light/Dark, uses your system accent), Graphite, Midnight, Nord, Dracula, Solarized Dark, Paper, and GitHub Light. Each recolours the whole app, terminal palette and harness colours included |
 | Settings | Theme gallery, Light/Dark/Auto, which harnesses are scanned, and hidden projects. Open it from the gear in the sidebar or ⌘, / Ctrl+, |
 | Layout | Resizable sidebar, inspector, and terminal; hide the sidebar with ⌃⌘S / Ctrl+Alt+S |
-| Library management | Rename or hide projects; move sessions, memory files, or a project's agent data to the Trash / Recycle Bin (always confirmed) |
+| Library management | Rename or hide projects; move sessions, memory files, or a project's agent data to the Trash / Recycle Bin (always confirmed). Opencode sessions are deleted through the opencode CLI after Wefty saves a copy to the Trash (restore with `opencode session import`); Cursor and Antigravity sessions can't be deleted from Wefty yet |
 | Tour and Help | A guided tour on first launch that walks through every view, and a Help page (⌘? / Ctrl+?) with shortcuts shown for your OS |
 
 ## Supported Harnesses
@@ -107,7 +107,7 @@ Limitations while Wefty is in alpha:
 | Claude Code (default) | `~/.claude/projects/*/*.jsonl` | `CLAUDE.md`, `CLAUDE.local.md`, `.claude/CLAUDE.md`, project `memory/*.md` | Tested |
 | Codex CLI | `~/.codex/sessions/**/rollout-*.jsonl` | `AGENTS.md`, generated memories | Sessions tested; DB memories untested |
 | Cursor | `state.vscdb` composer history | `.cursorrules`, `.cursor/rules`, `AGENTS.md` | Untested |
-| Opencode | `~/.local/share/opencode/storage` | `AGENTS.md` | Untested |
+| Opencode | `~/.local/share/opencode/opencode.db` (2.x), `storage/` (older versions) | `AGENTS.md` | Untested |
 | Antigravity CLI | `~/.gemini/antigravity-cli` conversation index | none yet | Untested |
 
 Only Claude Code is scanned by default. Add others from the **+** next to *Harnesses* in the sidebar, or in Settings. Reports from Cursor, Opencode, and Antigravity users are very welcome.
@@ -163,7 +163,7 @@ Each tab is a login shell (`$SHELL` on macOS/Linux, PowerShell 7 or else Windows
 
 ### Handoff
 
-`main/services/handoff.ts` turns a transcript into a short Markdown brief: the first request, lines from the last turns that read like unfinished work, the last 12 turns, files touched, and related memory files. It's written to the app's data folder (`handoffs/<session>.md`), so any agent can be pointed at it by path. **Continue In** (Claude Code, Codex, Opencode, or Antigravity) opens a terminal in the project and starts that CLI with *"Read <handoff> and continue the work it describes."*
+`main/services/handoff.ts` turns a transcript into a short Markdown brief: the first request, the last actions with their output (failed commands flagged, and a note if the session stopped mid-action), lines from the last turns that read like unfinished work, the last 12 turns, files touched, and related memory files. It opens by telling the next agent to run `git status` and `git diff` first and trust the working tree over the summary. It's written to the app's data folder (`handoffs/<session>.md`), so any agent can be pointed at it by path. **Continue In** (Claude Code, Codex, Opencode, or Antigravity) opens a terminal in the project and starts that CLI with *"Read <handoff> and continue the work it describes."*
 
 ### Themes
 
@@ -171,7 +171,7 @@ Every colour is a CSS token (`--wf-*`). The default theme derives them from blac
 
 ## Privacy
 
-Wefty never sends your data anywhere, and updates come through GitHub releases: once a day it asks GitHub whether a newer version exists (turn this off in Settings), sending nothing about you or your library. Everything else is read from and written to local files. It only writes inside an agent's folders when you ask it to: saving a memory you edited, or moving something to the Trash / Recycle Bin after a confirmation.
+Wefty never sends your data anywhere, and updates come through GitHub releases: once a day it asks GitHub whether a newer version exists (turn this off in Settings), sending nothing about you or your library. Everything else is read from and written to local files. It only writes inside an agent's folders when you ask it to: saving a memory you edited, or moving something to the Trash / Recycle Bin after a confirmation (for Opencode, by running `opencode session delete`).
 
 ## Stack
 
