@@ -1,6 +1,10 @@
 <div align="center">
   <img width="1600" alt="Wefty: every agent session, all in one place. A memory and session library plus terminal." src="assets/wefty-banner.png" />
+
+
   <p>See and edit the memory and sessions your coding agents already have,<br />and when one agent stops, let another pick the work up.</p>
+    <a href="https://codestrate.github.io/Wefty/img/wefty-demo.mp4"><img width="880" alt="Watch the Wefty demo (49 seconds): a Claude Code session handed off and continued in another agent" src="assets/wefty-demo-poster.jpg" /></a>
+  <p><a href="https://codestrate.github.io/Wefty/"><b>Website</b></a> · <a href="https://github.com/CodeStrate/Wefty/releases/latest"><b>Download</b></a></p>
 
   [![release](https://img.shields.io/github/v/release/CodeStrate/Wefty?include_prereleases&label=release&color=orange)](https://github.com/CodeStrate/Wefty/releases)
   [![Electron](https://img.shields.io/badge/Electron-45-47848f?logo=electron&logoColor=white)](https://www.electronjs.org)
@@ -25,7 +29,7 @@ It isn't an agent and it isn't a sync service. It reads and writes **your local 
 
 > **Beta.** Builds are unsigned, so macOS and Windows ask once before the first launch (see [Download](#download)). macOS builds are ad-hoc signed only so they no longer show as "damaged". Cursor support is untested. Expect rough edges, and [issues](https://github.com/CodeStrate/Wefty/issues) are very welcome.
 
-[Download](#download) · [Updates](#updates) · [Features](#features) · [Harnesses](#supported-harnesses) · [Build from Source](#build-from-source) · [How It Works](#how-it-works) · [Privacy](#privacy) · [Stack](#stack) · [Development](#development) · [Contributing](#contributing) · [Roadmap](#roadmap)
+[Screenshots](#screenshots) · [Download](#download) · [Updates](#updates) · [Features](#features) · [Harnesses](#supported-harnesses) · [Build from Source](#build-from-source) · [How It Works](#how-it-works) · [Privacy](#privacy) · [Stack](#stack) · [Development](#development) · [Contributing](#contributing) · [Roadmap](#roadmap)
 
 ## When Your Agent Stops Mid-Task
 
@@ -38,6 +42,10 @@ With Wefty:
 3. Wefty builds a Markdown handoff from the transcript (the original goal, the last actions with their output, open threads, the last turns, files touched, related memories), saves it in its own data folder, and starts the other agent in your project with *"Read this handoff and continue."*
 
 The handoff flags failed commands, says when the session stopped mid-action, and tells the next agent to check `git status` and `git diff` first, so work in progress isn't lost. Your repository is never touched: no handoff file, no commit, no branch. The same works for any session, not just interrupted ones: copy the handoff, or drop its path into any agent's prompt.
+
+<p align="center">
+  <img width="880" alt="A Claude Code session is interrupted mid-edit; Wefty continues it in another agent from the transcript." src="assets/wefty-handoff.gif" />
+</p>
 
 ## vs Each Harness's Own History
 
@@ -53,6 +61,16 @@ Every harness can already list and resume its own sessions. Wefty is for the wor
 | Resume a session | Yes, in that harness | Yes, in a built-in terminal, in the session's own folder |
 | Continue in a *different* harness | No | Yes, one click, built from the transcript (Claude Code, Codex, Opencode, Antigravity) |
 | Prepare for a handoff | Write notes or commit WIP yourself | Nothing. The transcript on disk is enough |
+
+## Screenshots
+
+| Timeline | Graph |
+|---|---|
+| <img alt="Timeline: one lane per project, sessions coloured by agent, memory files as diamonds" src="docs/img/timeline.png" /> | <img alt="Graph: projects as hubs with their sessions and memories" src="docs/img/graph.png" /> |
+| **Session** | **Memory** |
+| <img alt="A session transcript open beside the timeline" src="docs/img/session.png" /> | <img alt="A memory file open in the editor" src="docs/img/memory.png" /> |
+
+More on the [website](https://codestrate.github.io/Wefty/).
 
 ## Download
 
@@ -91,7 +109,7 @@ Limitations while Wefty is in beta:
 | Search | Filters the list, fades non-matches in the timeline and graph, and snaps the view to what it found |
 | Transcript reader | Grouped tool calls, search inside the conversation, hide tools, newest-first, copy any message |
 | Memory editor | Preview / edit with ⌘S / Ctrl+S; follows links between memory files |
-| Terminal | Tabbed login shells in a side panel, titled by shell and folder (`zsh - my-project`). Resume Claude Code, Codex, Opencode, and Antigravity sessions in their own folder |
+| Terminal | Tabbed login shells in a side panel, titled by shell and folder (`zsh - my-project`). Resume Claude Code, Codex, Opencode, and Antigravity sessions in their own folder. Shift+Enter types a newline for agents; on Windows and Linux, Ctrl+Shift+C / Ctrl+Shift+V copy and paste |
 | Handoff | A no-AI Markdown brief of a session: goal, last actions with their output (failed commands flagged), open threads, last turns, files touched, related memories. Copy it, insert its path in the terminal, or **Continue In** Claude Code, Codex, Opencode, or Antigravity |
 | Drag and drop | Drag rows, timeline bars, or graph nodes onto the terminal to type a path or resume command (nothing runs until Enter). Drop session or memory files from your file manager to open them |
 | Themes | Wefty (translucent, follows Light/Dark, uses your system accent), Graphite, Midnight, Nord, Dracula, Solarized Dark, Paper, and GitHub Light. Each recolours the whole app, terminal palette and harness colours included |
