@@ -45,9 +45,11 @@ export function TerminalView({ id, visible }: TerminalViewProps) {
       term.attachCustomKeyEventHandler((event) => {
        /** xterm sends Enter's \r on Shift+Enter so agents can't do newline. Fix is to map
         * Ctrl+J (\n) when Shift+Enter is pressed. */
-      const onlyShiftKey = event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey
-      if (event.type === "keydown" && event.key === "Enter" && onlyShiftKey){
-        void writeTerminal(id, "\n").catch(() => undefined);
+      const onlyShiftKey = event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey;
+      if (event.key === "Enter" && onlyShiftKey){
+        /** Only send the newline once per keydown and swallow following keypresses or
+         * xterm sends both \n and \r, same issue all over again */
+        if (event.type === "keydown") void writeTerminal(id, "\n").catch(() => undefined);
         return false;
       }
 
