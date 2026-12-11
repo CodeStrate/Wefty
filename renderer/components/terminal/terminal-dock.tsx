@@ -119,7 +119,7 @@ export function TerminalDock() {
       className={cn(
         "group relative flex h-full shrink-0 flex-col border-l border-separator bg-terminal [-webkit-app-region:no-drag]",
         !open && "hidden",
-        maximized && "fixed inset-0 z-40 border-l-0",
+        maximized && "fixed inset-0 z-45 border-l-0",
       )}
       style={maximized ? undefined : { width: shownWidth }}
       onDragOver={handleDragOver}
