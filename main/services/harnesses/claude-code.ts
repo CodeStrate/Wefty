@@ -1,7 +1,12 @@
 import * as fs from "fs";
 import * as path from "path";
 
-import type { MemorySummary, SessionSummary, TranscriptEntry } from "../../shared/types.js";
+import type {
+  MemorySummary,
+  SessionSummary,
+  TranscriptDecision,
+  TranscriptEntry,
+} from "../../shared/types.js";
 import { readMarkdownMemory } from "../memory-files.js";
 import {
   StatCache,
@@ -245,6 +250,46 @@ export async function scanClaudeCode(): Promise<{
 
   return { sessions, memories };
 }
+/** Read agent user decision prompts in a session */
+function readDecisions(input: unknown): TranscriptDecision[] | undefined {
+  const questions = isRecord(input) && Array.isArray(input.questions) ? input.questions : [];
+  const decisions = questions.filter(isRecord).flatMap((item): TranscriptDecision[] => {
+    const question = str(item.question);
+    if (!question) return [];
+    const questionOptions = (Array.isArray(item.options) ? item.options : [])
+      .filter(isRecord)
+      .flatMap((option) => {
+        const label = str(option.label);
+        return label ? [{ label, description: str(option.description), chosen: false }] : [];
+      });
+    return [
+      {
+        questionHeader: str(item.header),
+        question,
+        multiSelect: item.multiSelect === true,
+        questionOptions,
+        userAnswer: null,
+      },
+    ];
+  });
+  return decisions.length > 0 ? decisions : undefined;
+}
+
+/** Apply user's answers to the decisions we get from above */
+function applyUserAnswers(decisions: TranscriptDecision[], toolUseResult: unknown): void {
+  const answers =
+    isRecord(toolUseResult) && isRecord(toolUseResult.answers) ? toolUseResult.answers : {};
+  for (const decision of decisions) {
+    const answer = str(answers[decision.question]);
+    if (!answer) continue; // skip unanswered questions, stays null
+    decision.userAnswer = answer;
+    // Multi Select answers are chosen option labels split by ", "
+    const pickedOptions = decision.multiSelect ? answer.split(", ") : [answer];
+    for (const option of decision.questionOptions) {
+      option.chosen = pickedOptions.includes(option.label);
+    }
+  }
+}
 
 export async function readClaudeSession(session: SessionSummary): Promise<TranscriptEntry[]> {
   const entries: TranscriptEntry[] = [];
@@ -257,6 +302,8 @@ export async function readClaudeSession(session: SessionSummary): Promise<Transc
     if ((type !== "user" && type !== "assistant") || record.isSidechain === true) return;
     const message = isRecord(record.message) ? record.message : null;
     if (!message) return;
+    /** get timestamp for when this record was written. Every entry (user, assistant, tool call) gets this timestamp */
+    const messageAt = parseTimestamp(record.timestamp) || undefined;
 
     if (type === "user") {
       if (record.isMeta === true) return;
@@ -268,6 +315,7 @@ export async function readClaudeSession(session: SessionSummary): Promise<Transc
           if (!tool) continue;
           tool.result = truncate(toolResultText(part.content), MAX_RESULT_CHARS);
           tool.isError = part.is_error === true;
+          if (tool.decisions) applyUserAnswers(tool.decisions, record.toolUseResult);
         }
       }
       const prompt = userPrompt(message.content);
@@ -275,8 +323,10 @@ export async function readClaudeSession(session: SessionSummary): Promise<Transc
       lastAssistantId = null;
       entries.push({
         id: String(entries.length),
-        role: prompt.command ? "system" : "user",
+        /** Compaction summaries written by Claude Agent won't count as user (your) messages anymore */
+        role: prompt.command || record.isCompactSummary === true ? "system" : "user",
         text: truncate(prompt.text, MAX_ENTRY_CHARS),
+        messageAt,
       });
       return;
     }
@@ -294,6 +344,7 @@ export async function readClaudeSession(session: SessionSummary): Promise<Transc
             id: String(entries.length),
             role: "assistant",
             text: truncate(part.text, MAX_ENTRY_CHARS),
+            messageAt,
           });
         }
         lastAssistantId = messageId;
@@ -303,7 +354,9 @@ export async function readClaudeSession(session: SessionSummary): Promise<Transc
           role: "tool",
           toolName: str(part.name) ?? "Tool",
           text: describeTool(part.input, session.cwd),
+          messageAt,
         };
+        if (tool.toolName === "AskUserQuestion") tool.decisions = readDecisions(part.input);
         entries.push(tool);
         const toolId = str(part.id);
         if (toolId) toolsById.set(toolId, tool);

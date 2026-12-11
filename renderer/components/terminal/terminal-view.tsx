@@ -32,7 +32,8 @@ export function TerminalView({ id, visible }: TerminalViewProps) {
     try {
       term = new Terminal({
         fontSize: 12.5,
-        fontFamily: 'ui-monospace, "SF Mono", Menlo, Monaco, "Cascadia Mono", Consolas, "DejaVu Sans Mono", "Liberation Mono", monospace',
+        fontFamily:
+          'ui-monospace, "SF Mono", Menlo, Monaco, "Cascadia Mono", Consolas, "DejaVu Sans Mono", "Liberation Mono", monospace',
         cursorBlink: true,
         scrollback: 10_000,
         allowProposedApi: false,
@@ -43,30 +44,30 @@ export function TerminalView({ id, visible }: TerminalViewProps) {
       term.loadAddon(fit);
       term.open(host);
       term.attachCustomKeyEventHandler((event) => {
-       /** xterm sends Enter's \r on Shift+Enter so agents can't do newline. Fix is to map
-        * Ctrl+J (\n) when Shift+Enter is pressed. */
-      const onlyShiftKey = event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey;
-      if (event.key === "Enter" && onlyShiftKey){
-        /** Only send the newline once per keydown and swallow following keypresses or
-         * xterm sends both \n and \r, same issue all over again */
-        if (event.type === "keydown") void writeTerminal(id, "\n").catch(() => undefined);
-        return false;
-      }
+        /** xterm sends Enter's \r on Shift+Enter so agents can't do newline. Fix is to map
+         * Ctrl+J (\n) when Shift+Enter is pressed. */
+        const onlyShiftKey = event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey;
+        if (event.key === "Enter" && onlyShiftKey) {
+          /** Only send the newline once per keydown and swallow following keypresses or
+           * xterm sends both \n and \r, same issue all over again */
+          if (event.type === "keydown") void writeTerminal(id, "\n").catch(() => undefined);
+          return false;
+        }
 
-       // Windows and Linux terminals copy and paste with Ctrl+Shift+C/V, leaving plain Ctrl+C as
-      // the interrupt. (macOS uses Cmd+C/V through the Edit menu.)
-      if (!isMac && event.ctrlKey && event.shiftKey && !event.altKey && !event.metaKey) {
-        if (event.code === "KeyC") {
-          if (term.hasSelection()) void copyText(term.getSelection()).catch(() => undefined);
-          return false;
+        // Windows and Linux terminals copy and paste with Ctrl+Shift+C/V, leaving plain Ctrl+C as
+        // the interrupt. (macOS uses Cmd+C/V through the Edit menu.)
+        if (!isMac && event.ctrlKey && event.shiftKey && !event.altKey && !event.metaKey) {
+          if (event.code === "KeyC") {
+            if (term.hasSelection()) void copyText(term.getSelection()).catch(() => undefined);
+            return false;
+          }
+          if (event.code === "KeyV") {
+            // Let chromium's Ctrl+Shift+V reach xterm's input i.e. native paste. xterm just can't send ^V.
+            return false;
+          }
         }
-        if (event.code === "KeyV") {
-          // Let chromium's Ctrl+Shift+V reach xterm's input i.e. native paste. xterm just can't send ^V.
-          return false;
-        }
-      }
-      return true;
-     })
+        return true;
+      });
     } catch (reason) {
       console.error("[terminal] failed to start", reason);
       setError(reason instanceof Error ? reason.message : String(reason));

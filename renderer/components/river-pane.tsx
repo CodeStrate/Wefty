@@ -57,7 +57,7 @@ const LABEL_FONT = `${LABEL_FONT_SIZE}px -apple-system, BlinkMacSystemFont, "Hel
 const LABEL_ROOM_PX = LABEL_GAP + MAX_LABEL_PX + LABEL_TRAIL;
 
 /** Ensure timeline end reaches either the end of the latest day or the end of the latest label */
-function contentEnd(river: RiverData, k: number): number{
+function contentEnd(river: RiverData, k: number): number {
   return Math.max(startOfDay(river.maxTime) + DAY, river.maxTime + LABEL_ROOM_PX / k);
 }
 
