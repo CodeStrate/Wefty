@@ -30,7 +30,7 @@ import type {
   TranscriptEntry,
 } from "@main/shared/types";
 
-import { formatDateTime, relativeTime, shortenPath } from "../../lib/format";
+import { formatDateTime, relativeTime, shortenPath, startOfDay, formatDay } from "../../lib/format";
 import { canTrash, HARNESS_STYLES } from "../../lib/harness";
 import { getHandoff, useSessionDetail } from "../../lib/library-api";
 import { resumeSpec, shellQuote } from "../../lib/resume";
@@ -69,12 +69,21 @@ const CONTINUE_TARGETS: ContinueTarget[] = [
 
 type Block =
   | { kind: "message"; entry: TranscriptEntry }
-  | { kind: "tools"; id: string; entries: TranscriptEntry[] };
+  | { kind: "tools"; id: string; entries: TranscriptEntry[] }
+  | { kind: "day"; id: string; at: number };
 
 /** Collapse consecutive tool calls into one compact block. */
 function toBlocks(entries: TranscriptEntry[]): Block[] {
   const blocks: Block[] = [];
+  let day: number | null = null; // track last timed entry
   for (const entry of entries) {
+    if (entry.messageAt) {
+      const entryDay = startOfDay(entry.messageAt);
+      if (entryDay !== day) {
+        blocks.push({ kind: "day", id: `day-${entry.id}`, at: entry.messageAt });
+        day = entryDay;
+      }
+    }
     const last = blocks[blocks.length - 1];
     if (entry.role === "tool") {
       if (last?.kind === "tools") last.entries.push(entry);
@@ -461,13 +470,21 @@ export function SessionDetailPane({
               <Text color="secondary">This session has no readable messages.</Text>
             ) : null}
 
-            {blocks.map((block) =>
-              block.kind === "tools" ? (
-                <ToolGroup key={block.id} entries={block.entries} />
-              ) : (
-                <TranscriptMessage key={block.entry.id} entry={block.entry} />
-              ),
-            )}
+            {blocks.map((block) => {
+              if (block.kind === "tools")
+                return <ToolGroup key={block.id} entries={block.entries} />;
+              else if (block.kind === "message")
+                return <TranscriptMessage key={block.entry.id} entry={block.entry} />;
+              else
+                return (
+                  <div key={block.id} className="flex items-center gap-3">
+                    <Text variant="small" color="tertiary">
+                      {formatDay(block.at)}
+                    </Text>
+                    <div className="h-px flex-1 bg-separator" />
+                  </div>
+                );
+            })}
 
             {remaining > 0 ? (
               <div className="flex justify-center">
