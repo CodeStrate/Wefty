@@ -6,6 +6,7 @@ import {
   CircleMinus,
   ClipboardCopy,
   Copy,
+  Check,
   EyeOff,
   Folder,
   Pencil,
@@ -40,6 +41,7 @@ export { toast } from "sonner";
 const MENU_ICONS: Record<string, LucideIcon> = {
   "arrow.down.to.line": ArrowDownToLine,
   "arrow.right.circle": CircleArrowRight,
+  checkmark: Check,
   "doc.on.clipboard": ClipboardCopy,
   "doc.on.doc": Copy,
   "eye.slash": EyeOff,

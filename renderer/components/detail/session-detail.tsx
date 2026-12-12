@@ -1,5 +1,13 @@
-import { useState } from "react";
-import { ArrowDownUp, ClipboardCopy, Copy, SquareTerminal, Wrench, X } from "lucide-react";
+import { useState, Fragment } from "react";
+import {
+  ArrowDownUp,
+  ClipboardCopy,
+  ChevronDown,
+  Copy,
+  SquareTerminal,
+  Wrench,
+  X,
+} from "lucide-react";
 import {
   AIChat,
   Badge,
@@ -10,13 +18,15 @@ import {
   CollapsibleTrigger,
   DropdownMenuItem,
   DropdownMenuSeparator,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuTrigger,
   DropdownMenuSub,
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
   Input,
   Markdown,
   ScrollArea,
-  Switch,
   Text,
   toast,
 } from "@renderer/ui";
@@ -93,6 +103,44 @@ function toBlocks(entries: TranscriptEntry[]): Block[] {
     }
   }
   return blocks;
+}
+
+type ShowOnly = "everything" | "conversation" | "user" | "agent" | "decisions" | "tools";
+
+const SHOW_ONLY: { value: ShowOnly; label: string; separatorAfter?: boolean }[] = [
+  { value: "everything", label: "Everything" },
+  { value: "conversation", label: "Conversation", separatorAfter: true },
+  { value: "user", label: "Your prompts" },
+  { value: "agent", label: "Agent responses" },
+  { value: "decisions", label: "Decisions" },
+  { value: "tools", label: "Tool uses" },
+];
+
+/** What an empty view says. Everything and Conversation are only empty for an empty session. */
+const EMPTY_MESSAGE: Record<ShowOnly, string> = {
+  everything: "Nothing in this session yet.",
+  conversation: "No prompts or responses in this session.",
+  user: "No prompts in this session.",
+  agent: "No responses in this session.",
+  decisions: "The agent didn't ask you to decide anything here.",
+  tools: "No tool calls in this session.",
+};
+
+function matchesShowOnly(entry: TranscriptEntry, showOnly: ShowOnly): boolean {
+  switch (showOnly) {
+    case "everything":
+      return true;
+    case "user":
+      return entry.role === "user" || entry.decisions !== undefined;
+    case "conversation":
+      return entry.role === "user" || entry.role === "assistant";
+    case "agent":
+      return entry.role === "assistant";
+    case "decisions":
+      return entry.decisions !== undefined;
+    case "tools":
+      return entry.role === "tool";
+  }
 }
 
 function ToolGroup({ entries }: { entries: TranscriptEntry[] }) {
@@ -202,17 +250,21 @@ export function SessionDetailPane({
   const canResume = resumeSpec(session) !== null;
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const [query, setQuery] = useState("");
-  const [showTools, setShowTools] = useState(true);
+  const [showOnly, setShowOnly] = useState<ShowOnly>("everything");
   const [newestFirst, setNewestFirst] = useState(false);
 
+  const showOnlyLabel = SHOW_ONLY.find((option) => option.value === showOnly)?.label;
   const memoriesTouched = library.memories.filter(
     (memory) => session.filesTouched.includes(memory.path) || memory.sessionId === session.id,
   );
   const entries = detail.data?.entries ?? [];
   const needle = query.trim().toLowerCase();
+
+  const emptyMessage = needle ? `No messages match "${query.trim()}".` : EMPTY_MESSAGE[showOnly];
+
   const shown = entries.filter(
     (entry) =>
-      (showTools || entry.role !== "tool") &&
+      matchesShowOnly(entry, showOnly) &&
       (!needle ||
         entry.text.toLowerCase().includes(needle) ||
         (entry.toolName?.toLowerCase().includes(needle) ?? false)),
@@ -424,16 +476,35 @@ export function SessionDetailPane({
                     setVisibleCount(PAGE_SIZE);
                   }}
                 />
-                <label className="flex shrink-0 items-center gap-1.5">
-                  <Switch
-                    checked={showTools}
-                    onCheckedChange={setShowTools}
-                    aria-label="Show tool calls"
-                  />
-                  <Text variant="small" color="secondary">
-                    Tools
-                  </Text>
-                </label>
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button
+                      size="small"
+                      variant="transparent"
+                      className="shrink-0"
+                      title="Show only"
+                    >
+                      {showOnlyLabel}
+                      <ChevronDown className="size-3.5" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    {SHOW_ONLY.map(({ value, label, separatorAfter }) => (
+                      <Fragment key={value}>
+                        <DropdownMenuItem
+                          icon={showOnly === value ? "checkmark" : "none"}
+                          onSelect={() => {
+                            setShowOnly(value);
+                            setVisibleCount(PAGE_SIZE);
+                          }}
+                        >
+                          {label}
+                        </DropdownMenuItem>
+                        {separatorAfter ? <DropdownMenuSeparator /> : null}
+                      </Fragment>
+                    ))}
+                  </DropdownMenuContent>
+                </DropdownMenu>
                 <Button
                   size="small"
                   variant="transparent"
@@ -453,11 +524,11 @@ export function SessionDetailPane({
                 </Button>
               </div>
             ) : null}
-            {needle ? (
+            {needle || showOnly !== "everything" ? (
               <Text variant="small" color="tertiary">
-                {shown.length === 0
-                  ? `No messages match “${query.trim()}”.`
-                  : `${shown.length.toLocaleString()} matching ${shown.length === 1 ? "entry" : "entries"}`}
+                {shown.length > 0
+                  ? `${shown.length.toLocaleString()} ${needle ? "matching " : ""}${shown.length === 1 ? "entry" : "entries"}`
+                  : emptyMessage}
               </Text>
             ) : null}
             {detail.isPending ? <DetailSkeleton /> : null}
