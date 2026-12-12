@@ -9,12 +9,13 @@ import * as fs from "fs";
 import * as path from "path";
 import { fileURLToPath } from "url";
 
-import type { SessionSummary, TranscriptEntry } from "../../shared/types.js";
+import type { SessionSummary, TranscriptDecision, TranscriptEntry } from "../../shared/types.js";
 import { ANTIGRAVITY_CLI_DIR } from "../platform.js";
 import {
   assertSafeId,
   isRecord,
   oneLine,
+  parseJson,
   parseTimestamp,
   pathExists,
   querySqlite,
@@ -24,6 +25,7 @@ import {
   str,
   truncate,
 } from "../util.js";
+import { answerDecision, readDecisions } from "./decisions.js";
 import { MAX_ENTRIES, MAX_ENTRY_CHARS, MAX_RESULT_CHARS } from "./limits.js";
 
 export { ANTIGRAVITY_CLI_DIR };
@@ -279,6 +281,27 @@ export async function scanAntigravity(): Promise<SessionSummary[]> {
   return sessions.filter((session): session is SessionSummary => session !== null);
 }
 
+/** ask_question's output answers each question on its own line: "A1: Blue", "A2: …". */
+function answerAgyDecisions(decisions: TranscriptDecision[], output: string): void {
+  const answers = new Map<number, string>();
+  let current: number | null = null;
+  for (const line of output.split("\n")) {
+    const match = /^A(\d+):\s?(.*)$/.exec(line);
+    if (match) {
+      current = Number(match[1]);
+      answers.set(current, match[2]);
+    } else if (current !== null) {
+      // A typed answer can run over several lines.
+      answers.set(current, `${answers.get(current)}\n${line}`);
+    }
+  }
+  decisions.forEach((decision, index) => {
+    const answer = answers.get(index + 1)?.trim();
+    if (!answer) return;
+    answerDecision(decision, answer);
+  });
+}
+
 /** The transcript from agy's step log: prompts, replies, and tool calls with their output. */
 async function readTranscript(file: string): Promise<TranscriptEntry[]> {
   const entries: TranscriptEntry[] = [];
@@ -289,6 +312,8 @@ async function readTranscript(file: string): Promise<TranscriptEntry[]> {
   await readJsonLines(file, (record) => {
     if (entries.length >= MAX_ENTRIES) return false;
     const content = str(record.content) ?? "";
+    // When this step happened; every entry from it gets this time.
+    const messageAt = parseTimestamp(record.created_at) || undefined;
     switch (record.type) {
       case "USER_INPUT": {
         waiting.length = 0;
@@ -298,6 +323,7 @@ async function readTranscript(file: string): Promise<TranscriptEntry[]> {
             id: String(entries.length),
             role: "user",
             text: truncate(text, MAX_ENTRY_CHARS),
+            messageAt,
           });
         break;
       }
@@ -308,17 +334,26 @@ async function readTranscript(file: string): Promise<TranscriptEntry[]> {
             id: String(entries.length),
             role: "assistant",
             text: truncate(content.trim(), MAX_ENTRY_CHARS),
+            messageAt,
           });
         }
         for (const call of Array.isArray(record.tool_calls) ? record.tool_calls : []) {
           if (!isRecord(call)) continue;
           const name = str(call.name) ?? "Tool";
+          const args = toolArgs(call.args);
           const tool: TranscriptEntry = {
             id: String(entries.length),
             role: "tool",
             toolName: name,
-            text: describeCall(name, toolArgs(call.args)),
+            text: describeCall(name, args),
+            messageAt,
           };
+          // ask_question: a JSON string of [{ question, options: [label], is_multi_select }].
+          if (name === "ask_question")
+            tool.decisions = readDecisions(parseJson(args.questions), (item) => ({
+              ...item,
+              multiSelect: item.is_multi_select,
+            }));
           entries.push(tool);
           waiting.push(tool);
         }
@@ -330,6 +365,7 @@ async function readTranscript(file: string): Promise<TranscriptEntry[]> {
         const output = toolOutput(content);
         tool.result = truncate(output.text, MAX_RESULT_CHARS);
         tool.isError = output.failed;
+        if (tool.decisions) answerAgyDecisions(tool.decisions, output.text);
         break;
       }
       // SYSTEM_MESSAGE is agy's own injection, not part of the conversation.

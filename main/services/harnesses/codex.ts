@@ -24,6 +24,7 @@ import {
   truncate,
   toolResultText,
 } from "../util.js";
+import { answerDecision, readDecisions } from "./decisions.js";
 import { MAX_ENTRIES, MAX_ENTRY_CHARS, MAX_FILES_TOUCHED, MAX_RESULT_CHARS } from "./limits.js";
 
 import { CODEX_ROOT } from "../platform.js";
@@ -261,36 +262,6 @@ export async function scanCodex(): Promise<{
 }
 
 /**
- * The questions in a request_user_input_async call: [{ title, options }], where options may be
- * null (a free-text question), labels, or { label, description }. Codex doesn't wait for the
- * answer inside the tool, so answers come from your next prompt (see answerCodexDecisions).
- */
-function readCodexDecisions(args: unknown): TranscriptDecision[] | undefined {
-  const questions = isRecord(args) && Array.isArray(args.questions) ? args.questions : [];
-  const decisions = questions.filter(isRecord).flatMap((item): TranscriptDecision[] => {
-    const question = str(item.title) ?? str(item.question);
-    if (!question) return [];
-    const questionOptions = (Array.isArray(item.options) ? item.options : []).flatMap((option) => {
-      const label =
-        typeof option === "string" ? option : isRecord(option) ? str(option.label) : null;
-      if (!label) return [];
-      const description = isRecord(option) ? str(option.description) : null;
-      return [{ label, description, chosen: false }];
-    });
-    return [
-      {
-        questionHeader: str(item.header),
-        question,
-        multiSelect: item.multiSelect === true || item.multi_select === true,
-        questionOptions,
-        userAnswer: null,
-      },
-    ];
-  });
-  return decisions.length > 0 ? decisions : undefined;
-}
-
-/**
  * Codex answers a question with a user message that quotes it ("> question") and then gives your
  * reply. Fills in each open decision quoted there; returns the message without the quotes, or null
  * when it isn't an answer.
@@ -307,9 +278,7 @@ function answerCodexDecisions(open: TranscriptDecision[], text: string): string 
     const next = rest.findIndex((block) => block.startsWith("> "));
     const answer = (next < 0 ? rest : rest.slice(0, next)).join("\n\n").trim();
     if (!answer) continue;
-    decision.userAnswer = answer;
-    for (const option of decision.questionOptions)
-      option.chosen = answer.toLowerCase() === option.label.toLowerCase();
+    answerDecision(decision, answer);
     answered = true;
   }
   if (!answered) return null;
@@ -369,7 +338,13 @@ export async function readCodexSession(session: SessionSummary): Promise<Transcr
         messageAt,
       };
       if (tool.toolName === "request_user_input_async") {
-        tool.decisions = readCodexDecisions(args);
+        // request_user_input_async: [{ title, options }], options null for a free-text question.
+        // Codex doesn't wait for the answer: it comes later as a prompt (answerCodexDecisions).
+        tool.decisions = readDecisions(isRecord(args) ? args.questions : null, (item) => ({
+          ...item,
+          question: item.title ?? item.question,
+          multiSelect: item.multiSelect ?? item.multi_select,
+        }));
         if (tool.decisions) openDecisions.push(...tool.decisions);
       }
       entries.push(tool);

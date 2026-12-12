@@ -15,6 +15,15 @@ export function str(value: unknown): string | null {
   return typeof value === "string" && value.length > 0 ? value : null;
 }
 
+/** Parses a JSON string; null when it isn't one. */
+export function parseJson(value: unknown): unknown {
+  try {
+    return JSON.parse(str(value) ?? "null");
+  } catch {
+    return null;
+  }
+}
+
 export async function pathExists(target: string): Promise<boolean> {
   try {
     await fs.promises.access(target);

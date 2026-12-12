@@ -24,6 +24,7 @@ import {
   toolResultText,
   truncate,
 } from "../util.js";
+import { answerDecision, readDecisions } from "./decisions.js";
 import { MAX_ENTRIES, MAX_ENTRY_CHARS, MAX_FILES_TOUCHED, MAX_RESULT_CHARS } from "./limits.js";
 
 import { CLAUDE_ROOT } from "../platform.js";
@@ -250,44 +251,14 @@ export async function scanClaudeCode(): Promise<{
 
   return { sessions, memories };
 }
-/** Read agent user decision prompts in a session */
-function readDecisions(input: unknown): TranscriptDecision[] | undefined {
-  const questions = isRecord(input) && Array.isArray(input.questions) ? input.questions : [];
-  const decisions = questions.filter(isRecord).flatMap((item): TranscriptDecision[] => {
-    const question = str(item.question);
-    if (!question) return [];
-    const questionOptions = (Array.isArray(item.options) ? item.options : [])
-      .filter(isRecord)
-      .flatMap((option) => {
-        const label = str(option.label);
-        return label ? [{ label, description: str(option.description), chosen: false }] : [];
-      });
-    return [
-      {
-        questionHeader: str(item.header),
-        question,
-        multiSelect: item.multiSelect === true,
-        questionOptions,
-        userAnswer: null,
-      },
-    ];
-  });
-  return decisions.length > 0 ? decisions : undefined;
-}
 
-/** Apply user's answers to the decisions we get from above */
-function applyUserAnswers(decisions: TranscriptDecision[], toolUseResult: unknown): void {
+/** AskUserQuestion's answers: the result record's toolUseResult.answers, keyed by question. */
+function answerClaudeDecisions(decisions: TranscriptDecision[], toolUseResult: unknown): void {
   const answers =
     isRecord(toolUseResult) && isRecord(toolUseResult.answers) ? toolUseResult.answers : {};
   for (const decision of decisions) {
     const answer = str(answers[decision.question]);
-    if (!answer) continue; // skip unanswered questions, stays null
-    decision.userAnswer = answer;
-    // Multi Select answers are chosen option labels split by ", "
-    const pickedOptions = decision.multiSelect ? answer.split(", ") : [answer];
-    for (const option of decision.questionOptions) {
-      option.chosen = pickedOptions.includes(option.label);
-    }
+    if (answer) answerDecision(decision, answer);
   }
 }
 
@@ -315,7 +286,7 @@ export async function readClaudeSession(session: SessionSummary): Promise<Transc
           if (!tool) continue;
           tool.result = truncate(toolResultText(part.content), MAX_RESULT_CHARS);
           tool.isError = part.is_error === true;
-          if (tool.decisions) applyUserAnswers(tool.decisions, record.toolUseResult);
+          if (tool.decisions) answerClaudeDecisions(tool.decisions, record.toolUseResult);
         }
       }
       const prompt = userPrompt(message.content);
@@ -356,7 +327,9 @@ export async function readClaudeSession(session: SessionSummary): Promise<Transc
           text: describeTool(part.input, session.cwd),
           messageAt,
         };
-        if (tool.toolName === "AskUserQuestion") tool.decisions = readDecisions(part.input);
+        // AskUserQuestion: [{ question, header, multiSelect, options: [{ label, description }] }].
+        if (tool.toolName === "AskUserQuestion")
+          tool.decisions = readDecisions(isRecord(part.input) ? part.input.questions : null);
         entries.push(tool);
         const toolId = str(part.id);
         if (toolId) toolsById.set(toolId, tool);
