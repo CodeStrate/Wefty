@@ -111,6 +111,9 @@ function TrashProjectDialog({
     (item) => item.kind === "memory" && item.path.startsWith(`${project.path}/`),
   );
   const skipped = items.length - trashable.length;
+  const opencode = trashable.filter(
+    (item) => item.kind === "session" && item.harness === "opencode",
+  ).length;
 
   const parts = [
     `${plural(sessions, "session")} and ${plural(memories, "memory file")} will be moved to the ${TRASH}`,
@@ -119,15 +122,27 @@ function TrashProjectDialog({
     parts[0] += ", including context files inside the project folder such as CLAUDE.md";
   parts[0] += ".";
   if (skipped > 0) parts.push(`${plural(skipped, "item")} kept in shared databases will stay.`);
-  parts.push(`You can restore everything from the ${TRASH}.`);
+  if (opencode > 0) {
+    // Opencode sessions aren't files: they come back by import, not from the Trash itself.
+    parts.push(
+      `Opencode keeps its sessions in one database, so Wefty saves a copy of ${opencode === 1 ? "that session" : `each of the ${opencode}`} to the ${TRASH}, then deletes ${opencode === 1 ? "it" : "them"} with opencode. To bring one back, run opencode session import on its copy. Everything else you can restore from the ${TRASH}.`,
+    );
+  } else {
+    parts.push(`You can restore everything from the ${TRASH}.`);
+  }
 
   const handleConfirm = async () => {
     try {
       const result = await trash.mutateAsync({ path: project.path });
+      // A restore hint for Opencode copies needs time to read.
+      const notice = { description: result.note, duration: result.note ? 12_000 : undefined };
       if (result.failed.length > 0) {
-        toast.error(`${plural(result.failed.length, "file")} couldn't be moved to the ${TRASH}`);
+        toast.error(
+          `${plural(result.failed.length, "item")} couldn't be moved to the ${TRASH}`,
+          notice,
+        );
       } else {
-        toast.success(`Moved ${project.name} data to the ${TRASH}`);
+        toast.success(`Moved ${project.name} data to the ${TRASH}`, notice);
       }
       onTrashed(project.path);
     } catch (error) {
