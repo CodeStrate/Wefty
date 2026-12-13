@@ -5,7 +5,7 @@ import {
   CollapsibleChevron,
   Text,
 } from "@renderer/ui";
-import { Wrench, ChevronRight } from "lucide-react";
+import { Wrench } from "lucide-react";
 import type { TranscriptEntry } from "@main/shared/types";
 
 export function ToolGroup({ entries }: { entries: TranscriptEntry[] }) {
@@ -15,7 +15,7 @@ export function ToolGroup({ entries }: { entries: TranscriptEntry[] }) {
       ? `Used ${names[0]}`
       : `Used ${entries.length} tools · ${names.slice(0, 4).join(", ")}`;
   return (
-    <CollapsibleRoot className="group/tool">
+    <CollapsibleRoot>
       <CollapsibleTrigger variant="section" className="min-w-0">
         <CollapsibleChevron />
         <Wrench className="size-3 shrink-0" />
@@ -32,15 +32,14 @@ export function ToolGroup({ entries }: { entries: TranscriptEntry[] }) {
   );
 }
 
-/** A tool row component for tools only view, it shows the one tool call each
+/** A tool row component, it shows the one tool call each
  * with its collapsible details.
  */
-
 function ToolRow({ entry }: { entry: TranscriptEntry }) {
   return (
-    <CollapsibleRoot className="group/tool">
+    <CollapsibleRoot>
       <CollapsibleTrigger className="flex w-full min-w-0 items-baseline gap-2 text-left">
-        <ChevronRight className="size-3 shrink-0 self-center transition-transform group-data-[state=open]/tool:rotate-90" />
+        <CollapsibleChevron className="self-center" />
         <Text variant="small-strong" color="secondary" className="shrink-0">
           {entry.toolName}
         </Text>
