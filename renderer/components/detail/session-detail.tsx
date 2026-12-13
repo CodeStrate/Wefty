@@ -1,21 +1,9 @@
 import { useState, Fragment } from "react";
-import {
-  ArrowDownUp,
-  ClipboardCopy,
-  ChevronDown,
-  Copy,
-  SquareTerminal,
-  Wrench,
-  X,
-} from "lucide-react";
+import { ArrowDownUp, ClipboardCopy, ChevronDown, Copy, SquareTerminal, X } from "lucide-react";
 import {
   AIChat,
   Badge,
   Button,
-  CollapsibleChevron,
-  CollapsibleContent,
-  CollapsibleRoot,
-  CollapsibleTrigger,
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenu,
@@ -60,6 +48,7 @@ import {
   errorMessage,
 } from "./detail-parts";
 import { resolveFolder } from "@renderer/lib/terminal-api";
+import { ToolGroup } from "./tool-detail";
 
 const PAGE_SIZE = 80;
 
@@ -141,42 +130,6 @@ function matchesShowOnly(entry: TranscriptEntry, showOnly: ShowOnly): boolean {
     case "tools":
       return entry.role === "tool";
   }
-}
-
-function ToolGroup({ entries }: { entries: TranscriptEntry[] }) {
-  const names = [...new Set(entries.map((entry) => entry.toolName ?? "Tool"))];
-  const label =
-    entries.length === 1
-      ? `Used ${names[0]}`
-      : `Used ${entries.length} tools · ${names.slice(0, 4).join(", ")}`;
-  return (
-    <CollapsibleRoot>
-      <CollapsibleTrigger variant="section" className="min-w-0">
-        <CollapsibleChevron />
-        <Wrench className="size-3 shrink-0" />
-        <span className="min-w-0 truncate">{label}</span>
-      </CollapsibleTrigger>
-      <CollapsibleContent>
-        <div className="mt-1.5 flex flex-col gap-1 rounded-lg bg-well px-3 py-2">
-          {entries.map((entry) => (
-            <div key={entry.id} className="flex min-w-0 items-baseline gap-2">
-              <Text variant="small-strong" color="secondary" className="shrink-0">
-                {entry.toolName}
-              </Text>
-              <Text
-                variant="small-mono"
-                color="tertiary"
-                className="min-w-0 truncate font-mono"
-                title={entry.text}
-              >
-                {entry.text}
-              </Text>
-            </div>
-          ))}
-        </div>
-      </CollapsibleContent>
-    </CollapsibleRoot>
-  );
 }
 
 function CopyMessageButton({ text }: { text: string }) {
