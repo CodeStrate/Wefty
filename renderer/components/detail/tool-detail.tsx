@@ -4,9 +4,12 @@ import {
   CollapsibleTrigger,
   CollapsibleChevron,
   Text,
+  cn,
 } from "@renderer/ui";
 import { Wrench } from "lucide-react";
 import type { TranscriptEntry } from "@main/shared/types";
+
+const LONG_SUMMARY = 80;
 
 export function ToolGroup({ entries }: { entries: TranscriptEntry[] }) {
   const names = [...new Set(entries.map((entry) => entry.toolName ?? "Tool"))];
@@ -48,11 +51,41 @@ function ToolRow({ entry }: { entry: TranscriptEntry }) {
         </Text>
       </CollapsibleTrigger>
       <CollapsibleContent>
-        {/* Tool Details. For now a tester text*/}
-        <Text variant="small-mono" color="tertiary">
-          {entry.result ?? "No result recorded."}
-        </Text>
+        <ToolDetail key={entry.id} entry={entry} />
       </CollapsibleContent>
     </CollapsibleRoot>
+  );
+}
+
+function ToolDetail({ entry }: { entry: TranscriptEntry }) {
+  return (
+    <div className="flex min-w-0 flex-col gap-1.5 pt-1 pb-2 pl-5">
+      {entry.text.length > LONG_SUMMARY ? (
+        <Text
+          variant="small-mono"
+          color="secondary"
+          className="whitespace-pre-wrap wrap-break-word"
+        >
+          {entry.text}
+        </Text>
+      ) : null}
+      {entry.result ? (
+        <Text
+          as="pre"
+          variant="small-mono"
+          color="secondary"
+          className={cn(
+            "max-h-64 overflow-auto rounded-md border border-separator px-2 py-1.5 whitespace-pre-wrap wrap-break-word",
+            entry.isError && "text-destructive",
+          )}
+        >
+          {entry.result}
+        </Text>
+      ) : (
+        <Text variant="small" color="tertiary">
+          No result recorded.
+        </Text>
+      )}
+    </div>
   );
 }
