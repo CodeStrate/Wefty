@@ -3,8 +3,8 @@
 
 
   <p>See and edit the memory and sessions your coding agents already have,<br />and when one agent stops, let another pick the work up.</p>
-    <a href="https://codestrate.github.io/Wefty/img/wefty-demo.mp4"><img width="880" alt="Watch the Wefty demo (49 seconds): a Claude Code session handed off and continued in another agent" src="assets/wefty-demo-poster.jpg" /></a>
-  <p><a href="https://codestrate.github.io/Wefty/"><b>Website</b></a> · <a href="https://github.com/CodeStrate/Wefty/releases/latest"><b>Download</b></a></p>
+    <a href="https://codestrate.github.io/wefty-site/img/wefty-demo.mp4"><img width="880" alt="Watch the Wefty demo (49 seconds): a Claude Code session handed off and continued in another agent" src="assets/wefty-demo-poster.jpg" /></a>
+  <p><a href="https://codestrate.github.io/wefty-site/"><b>Website</b></a> · <a href="https://github.com/CodeStrate/Wefty/releases/latest"><b>Download</b></a></p>
 
   [![release](https://img.shields.io/github/v/release/CodeStrate/Wefty?include_prereleases&label=release&color=orange)](https://github.com/CodeStrate/Wefty/releases)
   [![Electron](https://img.shields.io/badge/Electron-45-47848f?logo=electron&logoColor=white)](https://www.electronjs.org)
@@ -66,11 +66,13 @@ Every harness can already list and resume its own sessions. Wefty is for the wor
 
 | Timeline | Graph |
 |---|---|
-| <img alt="Timeline: one lane per project, sessions coloured by agent, memory files as diamonds" src="docs/img/timeline.png" /> | <img alt="Graph: projects as hubs with their sessions and memories" src="docs/img/graph.png" /> |
+| <img alt="Timeline: one lane per project, sessions coloured by agent, memory files as diamonds" src="assets/timeline.png" /> | <img alt="Graph: projects as hubs with their sessions and memories" src="assets/graph.png" /> |
 | **Session** | **Memory** |
-| <img alt="A session transcript open beside the timeline" src="docs/img/session.png" /> | <img alt="A memory file open in the editor" src="docs/img/memory.png" /> |
+| <img alt="A session open beside the list: where it ran, the memories it used, and its transcript with a day divider and the Show only menu" src="assets/session.png" /> | <img alt="A CLAUDE.md open beside the list: where it applies, the session that used it, and its contents" src="assets/memory.png" /> |
+| **Decisions** | **Tool calls** |
+| <img alt="Decision cards: what the agent asked, the options it offered with yours ticked, and an answer typed in your own words" src="assets/decisions.png" /> | <img alt="A session's tool calls: one opened to show a failed npm test with its error at the end, and the group marked 1 failed" src="assets/tool-uses.png" /> |
 
-More on the [website](https://codestrate.github.io/Wefty/).
+More on the [website](https://codestrate.github.io/wefty-site/).
 
 ## Download
 
