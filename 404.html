@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Wefty has moved</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex" />
+  <script>
+    // The old site lived at /Wefty/; the same paths now live under /wefty-site/.
+    var rest = location.pathname.replace(/^\/wefty(\/|$)/i, "/");
+    location.replace("https://codestrate.github.io/wefty-site" + rest + location.search + location.hash);
+  </script>
+  <style>body { font: 16px/1.5 system-ui, sans-serif; background: #141010; color: #f3e9e9; padding: 3rem 1rem; text-align: center; } a { color: #f08ea0; }</style>
+</head>
+<body>
+  <p>Wefty's website has moved to <a href="https://codestrate.github.io/wefty-site/">codestrate.github.io/wefty-site</a>.</p>
+</body>
+</html>
