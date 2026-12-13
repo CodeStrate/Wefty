@@ -17,12 +17,14 @@ export function ToolGroup({ entries }: { entries: TranscriptEntry[] }) {
     entries.length === 1
       ? `Used ${names[0]}`
       : `Used ${entries.length} tools · ${names.slice(0, 4).join(", ")}`;
+  const failed = entries.filter((entry) => entry.isError).length;
   return (
     <CollapsibleRoot>
       <CollapsibleTrigger variant="section" className="min-w-0">
         <CollapsibleChevron />
         <Wrench className="size-3 shrink-0" />
         <span className="min-w-0 truncate">{label}</span>
+        {failed > 0 ? <span className="shrink-0 text-destructive">· {failed} failed</span> : null}
       </CollapsibleTrigger>
       <CollapsibleContent>
         <div className="mt-1.5 flex flex-col gap-1 rounded-lg bg-well px-3 py-2">
@@ -49,9 +51,14 @@ function ToolRow({ entry }: { entry: TranscriptEntry }) {
         <Text variant="small-mono" color="tertiary" className="min-w-0 truncate" title={entry.text}>
           {entry.text}
         </Text>
+        {entry.isError ? (
+          <Text variant="small" className="ml-auto shrink-0 text-destructive">
+            Failed
+          </Text>
+        ) : null}
       </CollapsibleTrigger>
       <CollapsibleContent>
-        <ToolDetail key={entry.id} entry={entry} />
+        <ToolDetail entry={entry} />
       </CollapsibleContent>
     </CollapsibleRoot>
   );

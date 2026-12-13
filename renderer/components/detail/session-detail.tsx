@@ -49,6 +49,7 @@ import {
 } from "./detail-parts";
 import { resolveFolder } from "@renderer/lib/terminal-api";
 import { ToolGroup } from "./tool-detail";
+import { DecisionCard } from "./decision-card";
 
 const PAGE_SIZE = 80;
 
@@ -69,7 +70,8 @@ const CONTINUE_TARGETS: ContinueTarget[] = [
 type Block =
   | { kind: "message"; entry: TranscriptEntry }
   | { kind: "tools"; id: string; entries: TranscriptEntry[] }
-  | { kind: "day"; id: string; at: number };
+  | { kind: "day"; id: string; at: number }
+  | { kind: "decision"; entry: TranscriptEntry };
 
 /** Collapse consecutive tool calls into one compact block. */
 function toBlocks(entries: TranscriptEntry[]): Block[] {
@@ -84,7 +86,9 @@ function toBlocks(entries: TranscriptEntry[]): Block[] {
       }
     }
     const last = blocks[blocks.length - 1];
-    if (entry.role === "tool") {
+    if (entry.decisions) {
+      blocks.push({ kind: "decision", entry });
+    } else if (entry.role === "tool") {
       if (last?.kind === "tools") last.entries.push(entry);
       else blocks.push({ kind: "tools", id: `tools-${entry.id}`, entries: [entry] });
     } else {
@@ -499,7 +503,9 @@ export function SessionDetailPane({
                 return <ToolGroup key={block.id} entries={block.entries} />;
               else if (block.kind === "message")
                 return <TranscriptMessage key={block.entry.id} entry={block.entry} />;
-              else
+              else if (block.kind === "decision") {
+                return <DecisionCard key={block.entry.id} entry={block.entry} />;
+              } else
                 return (
                   <div key={block.id} className="flex items-center gap-3">
                     <Text variant="small" color="tertiary">
