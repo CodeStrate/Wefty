@@ -1,22 +1,20 @@
-import { useState } from "react";
-import { ArrowDownUp, ClipboardCopy, Copy, SquareTerminal, Wrench, X } from "lucide-react";
+import { useState, Fragment } from "react";
+import { ArrowDownUp, ClipboardCopy, ChevronDown, Copy, SquareTerminal, X } from "lucide-react";
 import {
   AIChat,
   Badge,
   Button,
-  CollapsibleChevron,
-  CollapsibleContent,
-  CollapsibleRoot,
-  CollapsibleTrigger,
   DropdownMenuItem,
   DropdownMenuSeparator,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuTrigger,
   DropdownMenuSub,
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
   Input,
   Markdown,
   ScrollArea,
-  Switch,
   Text,
   toast,
 } from "@renderer/ui";
@@ -30,7 +28,7 @@ import type {
   TranscriptEntry,
 } from "@main/shared/types";
 
-import { formatDateTime, relativeTime, shortenPath } from "../../lib/format";
+import { formatDateTime, relativeTime, shortenPath, startOfDay, formatDay } from "../../lib/format";
 import { canTrash, HARNESS_STYLES } from "../../lib/harness";
 import { getHandoff, useSessionDetail } from "../../lib/library-api";
 import { resumeSpec, shellQuote } from "../../lib/resume";
@@ -50,6 +48,8 @@ import {
   errorMessage,
 } from "./detail-parts";
 import { resolveFolder } from "@renderer/lib/terminal-api";
+import { ToolGroup } from "./tool-detail";
+import { DecisionCard } from "./decision-card";
 
 const PAGE_SIZE = 80;
 
@@ -69,14 +69,26 @@ const CONTINUE_TARGETS: ContinueTarget[] = [
 
 type Block =
   | { kind: "message"; entry: TranscriptEntry }
-  | { kind: "tools"; id: string; entries: TranscriptEntry[] };
+  | { kind: "tools"; id: string; entries: TranscriptEntry[] }
+  | { kind: "day"; id: string; at: number }
+  | { kind: "decision"; entry: TranscriptEntry };
 
 /** Collapse consecutive tool calls into one compact block. */
 function toBlocks(entries: TranscriptEntry[]): Block[] {
   const blocks: Block[] = [];
+  let day: number | null = null; // track last timed entry
   for (const entry of entries) {
+    if (entry.messageAt) {
+      const entryDay = startOfDay(entry.messageAt);
+      if (entryDay !== day) {
+        blocks.push({ kind: "day", id: `day-${entry.id}`, at: entry.messageAt });
+        day = entryDay;
+      }
+    }
     const last = blocks[blocks.length - 1];
-    if (entry.role === "tool") {
+    if (entry.decisions) {
+      blocks.push({ kind: "decision", entry });
+    } else if (entry.role === "tool") {
       if (last?.kind === "tools") last.entries.push(entry);
       else blocks.push({ kind: "tools", id: `tools-${entry.id}`, entries: [entry] });
     } else {
@@ -86,40 +98,42 @@ function toBlocks(entries: TranscriptEntry[]): Block[] {
   return blocks;
 }
 
-function ToolGroup({ entries }: { entries: TranscriptEntry[] }) {
-  const names = [...new Set(entries.map((entry) => entry.toolName ?? "Tool"))];
-  const label =
-    entries.length === 1
-      ? `Used ${names[0]}`
-      : `Used ${entries.length} tools · ${names.slice(0, 4).join(", ")}`;
-  return (
-    <CollapsibleRoot>
-      <CollapsibleTrigger variant="section" className="min-w-0">
-        <CollapsibleChevron />
-        <Wrench className="size-3 shrink-0" />
-        <span className="min-w-0 truncate">{label}</span>
-      </CollapsibleTrigger>
-      <CollapsibleContent>
-        <div className="mt-1.5 flex flex-col gap-1 rounded-lg bg-well px-3 py-2">
-          {entries.map((entry) => (
-            <div key={entry.id} className="flex min-w-0 items-baseline gap-2">
-              <Text variant="small-strong" color="secondary" className="shrink-0">
-                {entry.toolName}
-              </Text>
-              <Text
-                variant="small-mono"
-                color="tertiary"
-                className="min-w-0 truncate font-mono"
-                title={entry.text}
-              >
-                {entry.text}
-              </Text>
-            </div>
-          ))}
-        </div>
-      </CollapsibleContent>
-    </CollapsibleRoot>
-  );
+type ShowOnly = "everything" | "conversation" | "user" | "agent" | "decisions" | "tools";
+
+const SHOW_ONLY: { value: ShowOnly; label: string; separatorAfter?: boolean }[] = [
+  { value: "everything", label: "Everything" },
+  { value: "conversation", label: "Conversation", separatorAfter: true },
+  { value: "user", label: "Your prompts" },
+  { value: "agent", label: "Agent responses" },
+  { value: "decisions", label: "Decisions" },
+  { value: "tools", label: "Tool uses" },
+];
+
+/** What an empty view says. Everything and Conversation are only empty for an empty session. */
+const EMPTY_MESSAGE: Record<ShowOnly, string> = {
+  everything: "Nothing in this session yet.",
+  conversation: "No prompts or responses in this session.",
+  user: "No prompts in this session.",
+  agent: "No responses in this session.",
+  decisions: "The agent didn't ask you to decide anything here.",
+  tools: "No tool calls in this session.",
+};
+
+function matchesShowOnly(entry: TranscriptEntry, showOnly: ShowOnly): boolean {
+  switch (showOnly) {
+    case "everything":
+      return true;
+    case "user":
+      return entry.role === "user" || entry.decisions !== undefined;
+    case "conversation":
+      return entry.role === "user" || entry.role === "assistant";
+    case "agent":
+      return entry.role === "assistant";
+    case "decisions":
+      return entry.decisions !== undefined;
+    case "tools":
+      return entry.role === "tool";
+  }
 }
 
 function CopyMessageButton({ text }: { text: string }) {
@@ -193,17 +207,21 @@ export function SessionDetailPane({
   const canResume = resumeSpec(session) !== null;
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const [query, setQuery] = useState("");
-  const [showTools, setShowTools] = useState(true);
+  const [showOnly, setShowOnly] = useState<ShowOnly>("everything");
   const [newestFirst, setNewestFirst] = useState(false);
 
+  const showOnlyLabel = SHOW_ONLY.find((option) => option.value === showOnly)?.label;
   const memoriesTouched = library.memories.filter(
     (memory) => session.filesTouched.includes(memory.path) || memory.sessionId === session.id,
   );
   const entries = detail.data?.entries ?? [];
   const needle = query.trim().toLowerCase();
+
+  const emptyMessage = needle ? `No messages match "${query.trim()}".` : EMPTY_MESSAGE[showOnly];
+
   const shown = entries.filter(
     (entry) =>
-      (showTools || entry.role !== "tool") &&
+      matchesShowOnly(entry, showOnly) &&
       (!needle ||
         entry.text.toLowerCase().includes(needle) ||
         (entry.toolName?.toLowerCase().includes(needle) ?? false)),
@@ -415,16 +433,35 @@ export function SessionDetailPane({
                     setVisibleCount(PAGE_SIZE);
                   }}
                 />
-                <label className="flex shrink-0 items-center gap-1.5">
-                  <Switch
-                    checked={showTools}
-                    onCheckedChange={setShowTools}
-                    aria-label="Show tool calls"
-                  />
-                  <Text variant="small" color="secondary">
-                    Tools
-                  </Text>
-                </label>
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button
+                      size="small"
+                      variant="transparent"
+                      className="shrink-0"
+                      title="Show only"
+                    >
+                      {showOnlyLabel}
+                      <ChevronDown className="size-3.5" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    {SHOW_ONLY.map(({ value, label, separatorAfter }) => (
+                      <Fragment key={value}>
+                        <DropdownMenuItem
+                          icon={showOnly === value ? "checkmark" : "none"}
+                          onSelect={() => {
+                            setShowOnly(value);
+                            setVisibleCount(PAGE_SIZE);
+                          }}
+                        >
+                          {label}
+                        </DropdownMenuItem>
+                        {separatorAfter ? <DropdownMenuSeparator /> : null}
+                      </Fragment>
+                    ))}
+                  </DropdownMenuContent>
+                </DropdownMenu>
                 <Button
                   size="small"
                   variant="transparent"
@@ -444,11 +481,11 @@ export function SessionDetailPane({
                 </Button>
               </div>
             ) : null}
-            {needle ? (
+            {needle || showOnly !== "everything" ? (
               <Text variant="small" color="tertiary">
-                {shown.length === 0
-                  ? `No messages match “${query.trim()}”.`
-                  : `${shown.length.toLocaleString()} matching ${shown.length === 1 ? "entry" : "entries"}`}
+                {shown.length > 0
+                  ? `${shown.length.toLocaleString()} ${needle ? "matching " : ""}${shown.length === 1 ? "entry" : "entries"}`
+                  : emptyMessage}
               </Text>
             ) : null}
             {detail.isPending ? <DetailSkeleton /> : null}
@@ -461,13 +498,23 @@ export function SessionDetailPane({
               <Text color="secondary">This session has no readable messages.</Text>
             ) : null}
 
-            {blocks.map((block) =>
-              block.kind === "tools" ? (
-                <ToolGroup key={block.id} entries={block.entries} />
-              ) : (
-                <TranscriptMessage key={block.entry.id} entry={block.entry} />
-              ),
-            )}
+            {blocks.map((block) => {
+              if (block.kind === "tools")
+                return <ToolGroup key={block.id} entries={block.entries} />;
+              else if (block.kind === "message")
+                return <TranscriptMessage key={block.entry.id} entry={block.entry} />;
+              else if (block.kind === "decision") {
+                return <DecisionCard key={block.entry.id} entry={block.entry} />;
+              } else
+                return (
+                  <div key={block.id} className="flex items-center gap-3">
+                    <Text variant="small" color="tertiary">
+                      {formatDay(block.at)}
+                    </Text>
+                    <div className="h-px flex-1 bg-separator" />
+                  </div>
+                );
+            })}
 
             {remaining > 0 ? (
               <div className="flex justify-center">

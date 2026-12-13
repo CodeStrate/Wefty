@@ -3,12 +3,18 @@ import * as fs from "fs";
 import * as path from "path";
 import { promisify } from "util";
 
-import type { MemorySummary, SessionSummary, TranscriptEntry } from "../../shared/types.js";
+import type {
+  MemorySummary,
+  SessionSummary,
+  TranscriptDecision,
+  TranscriptEntry,
+} from "../../shared/types.js";
 import { readMarkdownMemory } from "../memory-files.js";
 import { findExecutable, HOME, OPENCODE_CONFIG_DIR, OPENCODE_DATA_DIR } from "../platform.js";
 import {
   describeTool,
   isRecord,
+  parseJson,
   parseTimestamp,
   pathExists,
   querySqlite,
@@ -17,7 +23,9 @@ import {
   str,
   toolResultText,
   truncate,
+  truncateMiddle,
 } from "../util.js";
+import { answerDecision, readDecisions } from "./decisions.js";
 import { MAX_ENTRY_CHARS, MAX_RESULT_CHARS } from "./limits.js";
 
 export { OPENCODE_CONFIG_DIR };
@@ -63,7 +71,7 @@ async function runOpencode(args: string[]): Promise<string> {
 export async function exportOpencodeSession(id: string): Promise<string> {
   if (!SAFE_SESSION_ID.test(id)) throw new Error(`Invalid session id: ${id}`);
   const json = (await runOpencode(["session", "export", id])).trim();
-  JSON.parse(json); // Never delete a session without a backup that actually parses.
+  JSON.parse(json); // Throws on broken JSON: never delete a session without a backup that actually parses.
   return json;
 }
 
@@ -94,13 +102,9 @@ async function scanOpencodeV2Db(): Promise<SessionSummary[]> {
     const messageCount = Number(row.messages) || 0;
     if (!id || messageCount === 0) return [];
     let model: string | null = null;
-    try {
-      const parsed = JSON.parse(str(row.model) ?? "null");
-      if (isRecord(parsed) && str(parsed.id)) {
-        model = str(parsed.providerID) ? `${parsed.providerID}/${parsed.id}` : str(parsed.id);
-      }
-    } catch {
-      // No model recorded.
+    const parsed = parseJson(row.model);
+    if (isRecord(parsed) && str(parsed.id)) {
+      model = str(parsed.providerID) ? `${parsed.providerID}/${parsed.id}` : str(parsed.id);
     }
     const updatedAt = parseTimestamp(row.updated) || parseTimestamp(row.created);
     return [
@@ -133,7 +137,7 @@ export function opencodeStorageDir(): string {
 
 async function readJson(file: string): Promise<Record<string, unknown> | null> {
   try {
-    const parsed: unknown = JSON.parse(await fs.promises.readFile(file, "utf8"));
+    const parsed: unknown = parseJson(await fs.promises.readFile(file, "utf8"));
     return isRecord(parsed) ? parsed : null;
   } catch {
     return null;
@@ -202,6 +206,26 @@ export async function scanOpencode(): Promise<{
   return { sessions: mergedSessions, memories };
 }
 
+/**
+ * The question tool: input [{ question, header, options: [{ label, description }], multiple }], and
+ * metadata.answers holding, per question, the labels you picked (or what you typed).
+ */
+function readOpencodeDecisions(state: Record<string, unknown>): TranscriptDecision[] | undefined {
+  const input = isRecord(state.input) ? state.input : {};
+  const decisions = readDecisions(input.questions, (item) => ({
+    ...item,
+    multiSelect: item.multiple,
+  }));
+  const metadata = isRecord(state.metadata) ? state.metadata : {};
+  const answers = Array.isArray(metadata.answers) ? metadata.answers : [];
+  decisions?.forEach((decision, index) => {
+    const raw: unknown = answers[index];
+    const picked = (Array.isArray(raw) ? raw : []).flatMap((value) => str(value) ?? []);
+    if (picked.length > 0) answerDecision(decision, picked.join(", "), picked);
+  });
+  return decisions;
+}
+
 async function readOpencodeV2Db(session: SessionSummary): Promise<TranscriptEntry[]> {
   const sqlQuery = `select m.id as message, m.type as role, m.data as messageData, p.type as type, p.data as data
      from session_message m left join session_part p on p.message_id = m.id
@@ -209,20 +233,16 @@ async function readOpencodeV2Db(session: SessionSummary): Promise<TranscriptEntr
      order by m.seq, p.ordinal`;
   const rows = await querySqlite(OPENCODE_V2_DB, sqlQuery, session.nativeId);
   const entries: TranscriptEntry[] = [];
+  // When the current message was created; every entry from it gets this time.
+  let messageAt: number | undefined;
   const push = (role: TranscriptEntry["role"], text: string) =>
     entries.push({
       id: String(entries.length),
       role,
       text: truncate(text.trim(), MAX_ENTRY_CHARS),
+      messageAt,
     });
-  const parse = (raw: unknown) => {
-    try {
-      const value: unknown = JSON.parse(str(raw) ?? "null");
-      return isRecord(value) ? value : null;
-    } catch {
-      return null;
-    }
-  };
+
   /** One assistant part: text becomes a reply, a tool call an entry with its output. */
   const addPart = (part: Record<string, unknown>) => {
     if (part.type === "text" && str(part.text)?.trim()) push("assistant", str(part.text)!);
@@ -230,15 +250,20 @@ async function readOpencodeV2Db(session: SessionSummary): Promise<TranscriptEntr
       const state = isRecord(part.state) ? part.state : {};
       const metadata = isRecord(state.metadata) ? state.metadata : {};
       const exit = typeof metadata.exit === "number" ? metadata.exit : 0;
-      const output = toolResultText(state.content) || str(state.error) || "";
+      // A failed tool's error is { type, message }.
+      const error = isRecord(state.error) ? str(state.error.message) : str(state.error);
+      const output = toolResultText(state.content) || error || "";
+      const toolName = str(part.name) ?? "Tool";
       entries.push({
         id: String(entries.length),
         role: "tool",
-        toolName: str(part.name) ?? "Tool",
+        toolName,
         text: describeTool(state.input, session.cwd),
-        result: output ? truncate(output, MAX_RESULT_CHARS) : undefined,
+        result: output ? truncateMiddle(output, MAX_RESULT_CHARS) : undefined,
         // A failed command still reports status "completed"; only the exit code shows it.
         isError: state.status === "error" || exit !== 0,
+        messageAt,
+        decisions: toolName === "question" ? readOpencodeDecisions(state) : undefined,
       });
     }
     // "reasoning" parts are the model's private thinking, like Claude's: not shown.
@@ -249,23 +274,27 @@ async function readOpencodeV2Db(session: SessionSummary): Promise<TranscriptEntr
   let inline = false;
   for (const row of rows) {
     const id = str(row.message) ?? "";
-    const first = id !== current;
-    current = id;
-    if (row.role === "user") {
-      // A prompt's text is on the message itself.
-      const text = str(parse(row.messageData)?.text)?.trim();
-      if (first && text) push("user", text);
-      continue;
+    if (id !== current) {
+      // A new message, its own data repeats on each of its rows so reading it once here.
+      current = id;
+      const data = parseJson(row.messageData);
+      const message = isRecord(data) ? data : {};
+      const time = isRecord(message.time) ? message.time : {};
+      messageAt = parseTimestamp(time.created) || undefined;
+      if (row.role === "user") {
+        // A prompt's text is on the message itself.
+        const text = str(message.text)?.trim();
+        if (text) push("user", text);
+      } else {
+        // Live sessions keep parts in session_part; imported ones carry them inside the message.
+        const content = message.content;
+        inline = Array.isArray(content) && content.length > 0;
+        if (inline) for (const part of content as unknown[]) if (isRecord(part)) addPart(part);
+      }
     }
-    if (first) {
-      // Live sessions keep parts in session_part; imported ones carry them inside the message.
-      const content = parse(row.messageData)?.content;
-      inline = Array.isArray(content) && content.length > 0;
-      if (inline) for (const part of content as unknown[]) if (isRecord(part)) addPart(part);
-    }
-    if (inline) continue;
-    const part = parse(row.data);
-    if (part) addPart(part);
+    if (row.role === "user" || inline) continue;
+    const part = parseJson(row.data);
+    if (isRecord(part)) addPart(part);
   }
   return entries;
 }
@@ -308,8 +337,10 @@ export async function readOpencodeSession(session: SessionSummary): Promise<Tran
           role: "tool",
           toolName: str(part.tool) ?? "Tool",
           text: str(state.title) ?? describeTool(state.input, session.cwd),
-          result: output ? truncate(output.trim(), MAX_RESULT_CHARS) : undefined,
+          result: output ? truncateMiddle(output.trim(), MAX_RESULT_CHARS) : undefined,
           isError: failed,
+          messageAt: message.created || undefined,
+          decisions: part.tool === "question" ? readOpencodeDecisions(state) : undefined,
         });
       }
     }
@@ -318,6 +349,7 @@ export async function readOpencodeSession(session: SessionSummary): Promise<Tran
         id: String(entries.length),
         role: message.role === "user" ? "user" : "assistant",
         text: truncate(text.trim(), MAX_ENTRY_CHARS),
+        messageAt: message.created || undefined,
       });
     }
   }

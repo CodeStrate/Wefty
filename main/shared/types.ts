@@ -112,6 +112,17 @@ export interface TranscriptEntry {
   toolName?: string;
   result?: string;
   isError?: boolean;
+  messageAt?: number; // time in ms
+  decisions?: TranscriptDecision[];
+}
+
+export interface TranscriptDecision {
+  /** Short label the agent gives to the decision question */
+  questionHeader: string | null;
+  question: string;
+  multiSelect: boolean;
+  questionOptions: { label: string; description: string | null; chosen: boolean }[];
+  userAnswer: string | null; // questions may go unanswered in a session so null
 }
 
 export interface SessionDetail {
@@ -124,7 +135,7 @@ export interface SessionDetail {
 export interface TrashResult {
   library: LibrarySnapshot;
   trashed: number;
-  /** Paths that could not be moved to the trash (Trash / Recycle Bin). */
+  /** What couldn't be moved to the trash (Trash / Recycle Bin): file paths, or a session's title. */
   failed: string[];
   /** Extra detail for the confirmation, such as how to restore a backup copy. */
   note?: string;

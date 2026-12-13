@@ -42,17 +42,19 @@ function sendWhenReady(proc: pty.IPty, shellname: string, text: string): void {
   let recentCmd = "";
   let quiet: NodeJS.Timeout | undefined;
   const send = () => {
-  if (sent) return;
-  sent = true;
-  clearTimeout(quiet);
-  clearTimeout(cap);
-  sub.dispose();
-  setTimeout(() => {
-    try {
-      proc.write(text);
-    }catch { /** The shell already exited. */ }
-  }, 15);
-    };
+    if (sent) return;
+    sent = true;
+    clearTimeout(quiet);
+    clearTimeout(cap);
+    sub.dispose();
+    setTimeout(() => {
+      try {
+        proc.write(text);
+      } catch {
+        /** The shell already exited. */
+      }
+    }, 15);
+  };
 
   const sub = proc.onData((data) => {
     recentCmd = (recentCmd + data).slice(-64);
@@ -164,7 +166,7 @@ export function createTerminal(options: CreateTerminalOptions): CreatedTerminal 
   });
 
   if (options.command) sendWhenReady(proc, path.parse(shell).name, `${options.command}\r`);
-  
+
   return {
     id,
     cwd,

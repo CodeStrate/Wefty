@@ -1,7 +1,12 @@
 import * as fs from "fs";
 import * as path from "path";
 
-import type { MemorySummary, SessionSummary, TranscriptEntry } from "../../shared/types.js";
+import type {
+  MemorySummary,
+  SessionSummary,
+  TranscriptDecision,
+  TranscriptEntry,
+} from "../../shared/types.js";
 import { readMarkdownMemory } from "../memory-files.js";
 import {
   StatCache,
@@ -18,7 +23,9 @@ import {
   str,
   truncate,
   toolResultText,
+  truncateMiddle,
 } from "../util.js";
+import { answerDecision, readDecisions } from "./decisions.js";
 import { MAX_ENTRIES, MAX_ENTRY_CHARS, MAX_FILES_TOUCHED, MAX_RESULT_CHARS } from "./limits.js";
 
 import { CODEX_ROOT } from "../platform.js";
@@ -255,29 +262,64 @@ export async function scanCodex(): Promise<{
   return { sessions, memories };
 }
 
+/**
+ * Codex answers a question with a user message that quotes it ("> question") and then gives your
+ * reply. Fills in each open decision quoted there; returns the message without the quotes, or null
+ * when it isn't an answer.
+ */
+function answerCodexDecisions(open: TranscriptDecision[], text: string): string | null {
+  const blocks = text.split(/\n{2,}/);
+  let answered = false;
+  for (const decision of open) {
+    const quoted = `> ${decision.question}`;
+    const index = blocks.findIndex((block) => block.trim() === quoted);
+    if (index < 0) continue;
+    // Your reply runs until the next quoted question, if several were answered at once.
+    const rest = blocks.slice(index + 1);
+    const next = rest.findIndex((block) => block.startsWith("> "));
+    const answer = (next < 0 ? rest : rest.slice(0, next)).join("\n\n").trim();
+    if (!answer) continue;
+    answerDecision(decision, answer);
+    answered = true;
+  }
+  if (!answered) return null;
+  return blocks
+    .filter((block) => !block.startsWith("> "))
+    .join("\n\n")
+    .trim();
+}
+
 export async function readCodexSession(session: SessionSummary): Promise<TranscriptEntry[]> {
   const entries: TranscriptEntry[] = [];
   const toolByCall = new Map<string, TranscriptEntry>();
+  // Questions Codex asked that you haven't answered yet. Codex keeps working meanwhile.
+  let openDecisions: TranscriptDecision[] = [];
 
   await readJsonLines(session.sourcePath, (record) => {
     if (entries.length >= MAX_ENTRIES) return false;
     if (record.type !== "response_item") return;
     const payload = isRecord(record.payload) ? record.payload : null;
     if (!payload) return;
+    // When this line was written; every entry from it gets this time.
+    const messageAt = parseTimestamp(record.timestamp) || undefined;
     if (payload.type === "message") {
       const text = contentText(payload.content).trim();
       if (!text) return;
       if (payload.role === "user" && !isInjected(text)) {
+        const reply = openDecisions.length > 0 ? answerCodexDecisions(openDecisions, text) : null;
+        if (reply !== null) openDecisions = openDecisions.filter((d) => d.userAnswer === null);
         entries.push({
           id: String(entries.length),
           role: "user",
-          text: truncate(text, MAX_ENTRY_CHARS),
+          text: truncate(reply ?? text, MAX_ENTRY_CHARS),
+          messageAt,
         });
       } else if (payload.role === "assistant") {
         entries.push({
           id: String(entries.length),
           role: "assistant",
           text: truncate(text, MAX_ENTRY_CHARS),
+          messageAt,
         });
       }
     } else if (payload.type === "function_call") {
@@ -294,7 +336,18 @@ export async function readCodexSession(session: SessionSummary): Promise<Transcr
         role: "tool",
         toolName: str(payload.name) ?? "Tool",
         text: describeTool(args, session.cwd),
+        messageAt,
       };
+      if (tool.toolName === "request_user_input_async") {
+        // request_user_input_async: [{ title, options }], options null for a free-text question.
+        // Codex doesn't wait for the answer: it comes later as a prompt (answerCodexDecisions).
+        tool.decisions = readDecisions(isRecord(args) ? args.questions : null, (item) => ({
+          ...item,
+          question: item.title ?? item.question,
+          multiSelect: item.multiSelect ?? item.multi_select,
+        }));
+        if (tool.decisions) openDecisions.push(...tool.decisions);
+      }
       entries.push(tool);
       const callId = str(payload.call_id);
       if (callId) toolByCall.set(callId, tool);
@@ -307,6 +360,7 @@ export async function readCodexSession(session: SessionSummary): Promise<Transcr
         role: "tool",
         toolName: str(payload.name) ?? "Tool",
         text: touched.length ? touched.join(", ") : oneLine(input, 200),
+        messageAt,
       };
       entries.push(tool);
       const callId = str(payload.call_id);
@@ -317,7 +371,7 @@ export async function readCodexSession(session: SessionSummary): Promise<Transcr
     ) {
       // A string of function calls; a list of {type : "input_text", text} for custom tools.
       const tool = toolByCall.get(str(payload.call_id) ?? "");
-      if (tool) tool.result = truncate(toolResultText(payload.output), MAX_RESULT_CHARS);
+      if (tool) tool.result = truncateMiddle(toolResultText(payload.output), MAX_RESULT_CHARS);
     }
   });
   return entries;

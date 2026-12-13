@@ -13,7 +13,29 @@ const dateTimeFormatter = new Intl.DateTimeFormat(undefined, {
   timeStyle: "short",
 });
 
-function startOfDay(timestamp: number): number {
+const dayFormatter = new Intl.DateTimeFormat(undefined, {
+  weekday: "long",
+  day: "numeric",
+  month: "long",
+});
+const dayYearFormatter = new Intl.DateTimeFormat(undefined, {
+  weekday: "long",
+  day: "numeric",
+  month: "long",
+  year: "numeric",
+});
+
+function isSameYear(
+  timestamp: number,
+  now = Date.now(),
+  formatter_a: Intl.DateTimeFormat,
+  formatter_b: Intl.DateTimeFormat,
+) {
+  const sameYear = new Date(timestamp).getFullYear() === new Date(now).getFullYear();
+  return (sameYear ? formatter_a : formatter_b).format(timestamp);
+}
+
+export function startOfDay(timestamp: number): number {
   const date = new Date(timestamp);
   date.setHours(0, 0, 0, 0);
   return date.getTime();
@@ -26,12 +48,16 @@ export function relativeTime(timestamp: number, now = Date.now()): string {
   if (delta < HOUR) return `${Math.floor(delta / MINUTE)}m ago`;
   if (timestamp >= startOfDay(now)) return `${Math.floor(delta / HOUR)}h ago`;
   if (timestamp >= startOfDay(now) - DAY) return "Yesterday";
-  const sameYear = new Date(timestamp).getFullYear() === new Date(now).getFullYear();
-  return (sameYear ? dateFormatter : dateYearFormatter).format(timestamp);
+  return isSameYear(timestamp, now, dateFormatter, dateYearFormatter);
 }
 
 export function formatDateTime(timestamp: number): string {
   return timestamp ? dateTimeFormatter.format(timestamp) : "Unknown";
+}
+
+export function formatDay(timestamp: number, now = Date.now()): string {
+  if (!timestamp) return "Unknown";
+  return isSameYear(timestamp, now, dayFormatter, dayYearFormatter);
 }
 
 export function dateBucket(timestamp: number, now = Date.now()): string {

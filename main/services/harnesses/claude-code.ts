@@ -1,7 +1,12 @@
 import * as fs from "fs";
 import * as path from "path";
 
-import type { MemorySummary, SessionSummary, TranscriptEntry } from "../../shared/types.js";
+import type {
+  MemorySummary,
+  SessionSummary,
+  TranscriptDecision,
+  TranscriptEntry,
+} from "../../shared/types.js";
 import { readMarkdownMemory } from "../memory-files.js";
 import {
   StatCache,
@@ -18,7 +23,9 @@ import {
   toolFilePath,
   toolResultText,
   truncate,
+  truncateMiddle,
 } from "../util.js";
+import { answerDecision, readDecisions } from "./decisions.js";
 import { MAX_ENTRIES, MAX_ENTRY_CHARS, MAX_FILES_TOUCHED, MAX_RESULT_CHARS } from "./limits.js";
 
 import { CLAUDE_ROOT } from "../platform.js";
@@ -246,6 +253,16 @@ export async function scanClaudeCode(): Promise<{
   return { sessions, memories };
 }
 
+/** AskUserQuestion's answers: the result record's toolUseResult.answers, keyed by question. */
+function answerClaudeDecisions(decisions: TranscriptDecision[], toolUseResult: unknown): void {
+  const answers =
+    isRecord(toolUseResult) && isRecord(toolUseResult.answers) ? toolUseResult.answers : {};
+  for (const decision of decisions) {
+    const answer = str(answers[decision.question]);
+    if (answer) answerDecision(decision, answer);
+  }
+}
+
 export async function readClaudeSession(session: SessionSummary): Promise<TranscriptEntry[]> {
   const entries: TranscriptEntry[] = [];
   let lastAssistantId: string | null = null;
@@ -257,6 +274,8 @@ export async function readClaudeSession(session: SessionSummary): Promise<Transc
     if ((type !== "user" && type !== "assistant") || record.isSidechain === true) return;
     const message = isRecord(record.message) ? record.message : null;
     if (!message) return;
+    /** get timestamp for when this record was written. Every entry (user, assistant, tool call) gets this timestamp */
+    const messageAt = parseTimestamp(record.timestamp) || undefined;
 
     if (type === "user") {
       if (record.isMeta === true) return;
@@ -266,8 +285,9 @@ export async function readClaudeSession(session: SessionSummary): Promise<Transc
           if (!isRecord(part) || part.type !== "tool_result") continue; // skip non tool result content
           const tool = toolsById.get(str(part.tool_use_id) ?? "");
           if (!tool) continue;
-          tool.result = truncate(toolResultText(part.content), MAX_RESULT_CHARS);
+          tool.result = truncateMiddle(toolResultText(part.content), MAX_RESULT_CHARS);
           tool.isError = part.is_error === true;
+          if (tool.decisions) answerClaudeDecisions(tool.decisions, record.toolUseResult);
         }
       }
       const prompt = userPrompt(message.content);
@@ -275,8 +295,10 @@ export async function readClaudeSession(session: SessionSummary): Promise<Transc
       lastAssistantId = null;
       entries.push({
         id: String(entries.length),
-        role: prompt.command ? "system" : "user",
+        /** Compaction summaries written by Claude Agent won't count as user (your) messages anymore */
+        role: prompt.command || record.isCompactSummary === true ? "system" : "user",
         text: truncate(prompt.text, MAX_ENTRY_CHARS),
+        messageAt,
       });
       return;
     }
@@ -294,6 +316,7 @@ export async function readClaudeSession(session: SessionSummary): Promise<Transc
             id: String(entries.length),
             role: "assistant",
             text: truncate(part.text, MAX_ENTRY_CHARS),
+            messageAt,
           });
         }
         lastAssistantId = messageId;
@@ -303,7 +326,11 @@ export async function readClaudeSession(session: SessionSummary): Promise<Transc
           role: "tool",
           toolName: str(part.name) ?? "Tool",
           text: describeTool(part.input, session.cwd),
+          messageAt,
         };
+        // AskUserQuestion: [{ question, header, multiSelect, options: [{ label, description }] }].
+        if (tool.toolName === "AskUserQuestion")
+          tool.decisions = readDecisions(isRecord(part.input) ? part.input.questions : null);
         entries.push(tool);
         const toolId = str(part.id);
         if (toolId) toolsById.set(toolId, tool);

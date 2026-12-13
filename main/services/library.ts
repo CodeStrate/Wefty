@@ -52,6 +52,7 @@ import { HOME, pathExists, statOrNull, writeFileAtomic } from "./util.js";
 import { readAntigravitySession, scanAntigravity } from "./harnesses/antigravity.js";
 import { MAX_ENTRIES } from "./harnesses/limits.js";
 import { HARNESS_NAMES } from "../shared/harnesses.js";
+import { canTrash } from "../shared/trash.js";
 
 const MAX_MEMORY_READ_BYTES = 2 * 1024 * 1024;
 const WATCH_DEBOUNCE_MS = 2500;
@@ -448,8 +449,8 @@ export async function setProjectHidden(
 }
 
 /**
- * Files that make up one item. Only harnesses that keep each session in its own file can trash
- * sessions; Cursor, Opencode, and Antigravity share storage across sessions.
+ * Files that make up one item, for harnesses that keep each session in its own file. Opencode
+ * sessions go through trashOpencodeSession instead; the other harnesses share storage.
  */
 async function trashPathsFor(item: SessionSummary | MemorySummary): Promise<string[]> {
   if (item.kind === "memory") {
@@ -468,7 +469,16 @@ async function trashPathsFor(item: SessionSummary | MemorySummary): Promise<stri
   );
 }
 
-async function trashPaths(paths: string[]): Promise<TrashResult> {
+/** What trashing did, before the library is refreshed. */
+interface Trashed {
+  trashed: number;
+  /** What couldn't be moved: file paths, or the title of a session that isn't a file. */
+  failed: string[];
+  /** File names of the Opencode backups put in the Trash. */
+  copies: string[];
+}
+
+async function trashPaths(paths: string[]): Promise<Trashed> {
   const failed: string[] = [];
   let trashed = 0;
   for (const target of paths) {
@@ -483,16 +493,16 @@ async function trashPaths(paths: string[]): Promise<TrashResult> {
       failed.push(target);
     }
   }
-  logger.info("library", `Moved ${trashed} item(s) to the ${TRASH_NAME}`);
-  return { library: await refreshLibrary(), trashed, failed };
+  return { trashed, failed, copies: [] };
 }
 
 /**
  * Opencode keeps all sessions in one database, so there's no file to move. Instead: export the
  * session, put that copy in the Trash, and only then delete it through opencode. Restoring it is
- * `opencode session import <copy>`.
+ * `opencode session import <copy>`. Returns the copy's file name; throws, having deleted nothing,
+ * if the copy can't be made.
  */
-async function trashOpencodeSession(session: SessionSummary): Promise<TrashResult> {
+async function trashOpencodeSession(session: SessionSummary): Promise<string> {
   const json = await exportOpencodeSession(session.nativeId);
   const name = `Wefty - Opencode - ${
     session.title
@@ -515,12 +525,31 @@ async function trashOpencodeSession(session: SessionSummary): Promise<TrashResul
     "library",
     `Deleted Opencode session ${session.nativeId}; a copy is in the ${TRASH_NAME}`,
   );
-  return {
-    library: await refreshLibrary(),
-    trashed: 1,
-    failed: [],
-    note: `A copy is in the ${TRASH_NAME} as “${name}”. To bring the session back, take that file out and run opencode session import on it.`,
-  };
+  return name;
+}
+
+/** Moves one item to the Trash by whatever route its harness needs. Doesn't refresh the library. */
+async function trashOne(item: SessionSummary | MemorySummary): Promise<Trashed> {
+  if (item.kind === "session" && item.harness === "opencode") {
+    return { trashed: 1, failed: [], copies: [await trashOpencodeSession(item)] };
+  }
+  return trashPaths(await trashPathsFor(item));
+}
+
+/** How to get Opencode sessions back, when any were deleted. */
+function copiesNote(copies: string[]): string | undefined {
+  if (copies.length === 0) return undefined;
+  const where =
+    copies.length === 1
+      ? `A copy is in the ${TRASH_NAME} as “${copies[0]}”.`
+      : `A copy of each of the ${copies.length} Opencode sessions is in the ${TRASH_NAME}, named “Wefty - Opencode - …”.`;
+  return `${where} To bring a session back, take its file out and run opencode session import on it.`;
+}
+
+/** Refreshes the library once, after everything has been moved. */
+async function finishTrash({ trashed, failed, copies }: Trashed): Promise<TrashResult> {
+  logger.info("library", `Moved ${trashed} item(s) to the ${TRASH_NAME}`);
+  return { library: await refreshLibrary(), trashed, failed, note: copiesNote(copies) };
 }
 
 export async function trashItem(id: string): Promise<TrashResult> {
@@ -530,25 +559,38 @@ export async function trashItem(id: string): Promise<TrashResult> {
     library.memories.find((memory) => memory.id === id);
   if (!item) throw new Error(`Item not found: ${id}`);
   if (item.kind === "session" && item.trashBlocked) throw new Error(item.trashBlocked);
-  if (item.kind === "session" && item.harness === "opencode") return trashOpencodeSession(item);
-  const result = await trashPaths(await trashPathsFor(item));
+  const result = await trashOne(item);
   if (result.trashed === 0) throw new Error(`Couldn't move ${item.title} to the ${TRASH_NAME}`);
-  return result;
+  return finishTrash(result);
 }
 
+/**
+ * Moves everything the project's confirmation dialog counted: the same canTrash rule, so what it
+ * promises is what happens. One item failing doesn't stop the rest; it's reported in `failed`.
+ */
 export async function trashProject(projectPath: string): Promise<TrashResult> {
   const library = await getLibrary();
   const items = [...library.sessions, ...library.memories].filter(
-    (item) => item.cwd === projectPath,
+    (item) => item.cwd === projectPath && canTrash(item),
   );
-  const paths: string[] = [];
-  for (const item of items) {
-    const itemPaths = await trashPathsFor(item).catch(() => []);
-    paths.push(...itemPaths);
-  }
-  if (paths.length === 0)
+  if (items.length === 0)
     throw new Error(`Nothing in this project can be moved to the ${TRASH_NAME}`);
-  return trashPaths(paths);
+  const total: Trashed = { trashed: 0, failed: [], copies: [] };
+  for (const item of items) {
+    try {
+      const result = await trashOne(item);
+      total.trashed += result.trashed;
+      total.failed.push(...result.failed);
+      total.copies.push(...result.copies);
+    } catch (error) {
+      logger.error(
+        "library",
+        `Could not trash ${item.title}: ${error instanceof Error ? error.message : String(error)}`,
+      );
+      total.failed.push(item.title);
+    }
+  }
+  return finishTrash(total);
 }
 
 /** Writes the session's handoff brief under userData/handoffs and returns it. */

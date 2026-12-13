@@ -54,6 +54,12 @@ const LABEL_TRAIL = 14;
 const MAX_LABEL_PX = 240;
 const LABEL_FONT_SIZE = 11;
 const LABEL_FONT = `${LABEL_FONT_SIZE}px -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif`;
+const LABEL_ROOM_PX = LABEL_GAP + MAX_LABEL_PX + LABEL_TRAIL;
+
+/** Ensure timeline end reaches either the end of the latest day or the end of the latest label */
+function contentEnd(river: RiverData, k: number): number {
+  return Math.max(startOfDay(river.maxTime) + DAY, river.maxTime + LABEL_ROOM_PX / k);
+}
 
 let measureContext: CanvasRenderingContext2D | null = null;
 
@@ -95,14 +101,14 @@ function fitViewport(river: RiverData, width: number): Viewport {
   const last = startOfDay(river.maxTime) + DAY;
   const days = Math.max(1, (last - first) / DAY);
   const k = clampK(Math.min(width / days, FIT_DAY_PX) / DAY);
-  return { t0: days * k * DAY <= width ? first : last - width / k, k };
+  return { t0: days * k * DAY <= width ? first : contentEnd(river, k) - width / k, k };
 }
 
 /** Keep the window on the data (plus slack) so panning can't lose the timeline. */
 function clampView(view: Viewport, river: RiverData, width: number): Viewport {
   const k = clampK(view.k);
   const lo = startOfDay(river.minTime) - 2 * DAY;
-  const hi = startOfDay(river.maxTime) + 3 * DAY - width / k;
+  const hi = contentEnd(river, k) - width / k;
   return { t0: Math.min(Math.max(view.t0, lo), Math.max(lo, hi)), k };
 }
 

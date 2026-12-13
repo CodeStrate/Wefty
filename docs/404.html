@@ -1,0 +1,18 @@
+<!doctype html>
+<!-- Pages serves this for any old address that no longer exists, such as img/wefty-demo.mp4.
+     The new site keeps the same paths under /wefty-site/, so send each one to its new home. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wefty has moved</title>
+<meta name="robots" content="noindex">
+<script>
+  var path = location.pathname.replace(/^\/Wefty\//i, "/wefty-site/");
+  location.replace("https://codestrate.github.io" + path + location.search + location.hash);
+</script>
+</head>
+<body style="background:#0b0b0d;color:#faf8fa;font:16px/1.6 system-ui,sans-serif;padding:40px">
+<p>Wefty's website has moved to <a style="color:#1fcee7" href="https://codestrate.github.io/wefty-site/">codestrate.github.io/wefty-site</a>.</p>
+</body>
+</html>

@@ -61,17 +61,7 @@ export function itemHarnessStyle(item: LibraryItem): HarnessStyle {
   return item.harnesses.length === 1 ? HARNESS_STYLES[item.harnesses[0]] : SHARED_STYLE;
 }
 
-/** Database-backed memories use virtual paths like `codex-memory:<id>` (a drive letter like `C:` doesn't match). */
-export function isVirtualPath(target: string): boolean {
-  return /^[a-z][a-z-]+:/i.test(target);
-}
-
-/** Mirrors the backend: only one-file-per-session harnesses and writable memory files can be trashed. */
-/** Whether Wefty can move an item to the Trash (the library says why not, for sessions). */
-export function canTrash(item: LibraryItem): boolean {
-  if (item.kind === "memory") return item.editable && !isVirtualPath(item.path);
-  return !item.trashBlocked;
-}
+export { canTrash, isVirtualPath } from "@main/shared/trash";
 
 /** The reason shown under a disabled Move to Trash item. */
 export function trashBlockedReason(item: LibraryItem): string | undefined {

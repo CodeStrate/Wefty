@@ -6,6 +6,7 @@ import {
   CircleMinus,
   ClipboardCopy,
   Copy,
+  Check,
   EyeOff,
   Folder,
   Pencil,
@@ -40,6 +41,7 @@ export { toast } from "sonner";
 const MENU_ICONS: Record<string, LucideIcon> = {
   "arrow.down.to.line": ArrowDownToLine,
   "arrow.right.circle": CircleArrowRight,
+  checkmark: Check,
   "doc.on.clipboard": ClipboardCopy,
   "doc.on.doc": Copy,
   "eye.slash": EyeOff,
@@ -377,7 +379,7 @@ export function CollapsibleTrigger({
   return (
     <Collapsible.Trigger
       className={cn(
-        "flex items-center gap-1.5 rounded outline-none focus-visible:ring-2 focus-visible:ring-accent/50",
+        " group/trigger flex items-center gap-1.5 rounded outline-none focus-visible:ring-2 focus-visible:ring-accent/50",
         variant === "section" && "text-small font-semibold text-secondary hover:text-primary",
         className,
       )}
@@ -391,7 +393,7 @@ export function CollapsibleChevron({ className }: { className?: string }) {
     <ChevronRight
       aria-hidden
       className={cn(
-        "size-3 shrink-0 transition-transform group-data-[state=open]/collapsible:rotate-90",
+        "size-3 shrink-0 transition-transform group-data-[state=open]/trigger:rotate-90",
         className,
       )}
     />
