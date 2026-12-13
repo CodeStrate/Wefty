@@ -19,7 +19,7 @@ const LAST_ACTIONS = 8;
 const RESULT_LINES = 2;
 const ERROR_CHARS = 400;
 
-/** The last few tool calls, with their errors kept whole and each with the start of their output. */
+/** The last few tool calls, each with the start of its output or the end of its error. */
 function lastActions(entries: TranscriptEntry[]): string[] {
   return entries
     .filter((entry) => entry.role === "tool")
@@ -29,7 +29,7 @@ function lastActions(entries: TranscriptEntry[]): string[] {
       const result = tool.result?.trim();
       if (!result) return head;
       const shown = tool.isError
-        ? clip(result, ERROR_CHARS)
+        ? clipEnd(result, ERROR_CHARS)
         : result.split("\n").slice(0, RESULT_LINES).join("\n");
       const indented = shown
         .split("\n")
@@ -52,6 +52,16 @@ function stoppedMidAction(entries: TranscriptEntry[]): TranscriptEntry | null {
 function clip(text: string, max: number): string {
   const trimmed = text.trim();
   return trimmed.length <= max ? trimmed : `${trimmed.slice(0, max).trimEnd()} …`;
+}
+
+/** The last `max` characters: an error's cause at the end. */
+function clipEnd(text: string, max: number): string {
+  const trimmed = text.trim();
+  if (trimmed.length <= max) return trimmed;
+  const kept = trimmed.slice(-max);
+  // Start on a whole line when one begins near the cut. Avoid cutting mid-line.
+  const lineStart = kept.indexOf("\n");
+  return `… ${lineStart !== -1 && lineStart < max / 2 ? kept.slice(lineStart + 1) : kept.trimStart()}`;
 }
 
 function quote(text: string): string {

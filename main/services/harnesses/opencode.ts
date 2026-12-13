@@ -23,6 +23,7 @@ import {
   str,
   toolResultText,
   truncate,
+  truncateMiddle,
 } from "../util.js";
 import { answerDecision, readDecisions } from "./decisions.js";
 import { MAX_ENTRY_CHARS, MAX_RESULT_CHARS } from "./limits.js";
@@ -258,7 +259,7 @@ async function readOpencodeV2Db(session: SessionSummary): Promise<TranscriptEntr
         role: "tool",
         toolName,
         text: describeTool(state.input, session.cwd),
-        result: output ? truncate(output, MAX_RESULT_CHARS) : undefined,
+        result: output ? truncateMiddle(output, MAX_RESULT_CHARS) : undefined,
         // A failed command still reports status "completed"; only the exit code shows it.
         isError: state.status === "error" || exit !== 0,
         messageAt,
@@ -336,7 +337,7 @@ export async function readOpencodeSession(session: SessionSummary): Promise<Tran
           role: "tool",
           toolName: str(part.tool) ?? "Tool",
           text: str(state.title) ?? describeTool(state.input, session.cwd),
-          result: output ? truncate(output.trim(), MAX_RESULT_CHARS) : undefined,
+          result: output ? truncateMiddle(output.trim(), MAX_RESULT_CHARS) : undefined,
           isError: failed,
           messageAt: message.created || undefined,
           decisions: part.tool === "question" ? readOpencodeDecisions(state) : undefined,

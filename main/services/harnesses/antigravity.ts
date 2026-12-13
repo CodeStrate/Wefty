@@ -24,6 +24,7 @@ import {
   statOrNull,
   str,
   truncate,
+  truncateMiddle,
 } from "../util.js";
 import { answerDecision, readDecisions } from "./decisions.js";
 import { MAX_ENTRIES, MAX_ENTRY_CHARS, MAX_RESULT_CHARS } from "./limits.js";
@@ -363,7 +364,7 @@ async function readTranscript(file: string): Promise<TranscriptEntry[]> {
         const tool = waiting.shift();
         if (!tool) break;
         const output = toolOutput(content);
-        tool.result = truncate(output.text, MAX_RESULT_CHARS);
+        tool.result = truncateMiddle(output.text, MAX_RESULT_CHARS);
         tool.isError = output.failed;
         if (tool.decisions) answerAgyDecisions(tool.decisions, output.text);
         break;

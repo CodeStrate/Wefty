@@ -23,6 +23,7 @@ import {
   toolFilePath,
   toolResultText,
   truncate,
+  truncateMiddle,
 } from "../util.js";
 import { answerDecision, readDecisions } from "./decisions.js";
 import { MAX_ENTRIES, MAX_ENTRY_CHARS, MAX_FILES_TOUCHED, MAX_RESULT_CHARS } from "./limits.js";
@@ -284,7 +285,7 @@ export async function readClaudeSession(session: SessionSummary): Promise<Transc
           if (!isRecord(part) || part.type !== "tool_result") continue; // skip non tool result content
           const tool = toolsById.get(str(part.tool_use_id) ?? "");
           if (!tool) continue;
-          tool.result = truncate(toolResultText(part.content), MAX_RESULT_CHARS);
+          tool.result = truncateMiddle(toolResultText(part.content), MAX_RESULT_CHARS);
           tool.isError = part.is_error === true;
           if (tool.decisions) answerClaudeDecisions(tool.decisions, record.toolUseResult);
         }

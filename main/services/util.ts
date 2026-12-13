@@ -77,6 +77,21 @@ export function truncate(text: string, max: number): string {
   return text.length > max ? `${text.slice(0, max - 1)}…` : text;
 }
 
+export function truncateMiddle(text: string, max: number): string {
+  if (text.length <= max) return text;
+  let start = Math.floor(max / 3); // make 3 parts of the text, to truncate the middle one
+  let end = max - start;
+  // Cut at a line break when one is near, so neither side keeps half a line. A break further
+  // in would drop too much (one huge line), so then cut mid-line.
+  const startBreak = text.lastIndexOf("\n", start);
+  if (startBreak > start / 2) start = startBreak;
+  const endBreak = text.indexOf("\n", text.length - end);
+  if (endBreak !== -1 && endBreak < text.length - end / 2) end = text.length - endBreak - 1;
+
+  const omitted = text.length - start - end;
+  return `${text.slice(0, start)}\n… ${omitted.toLocaleString("en-US")} characters omitted …\n${text.slice(-end)}`;
+}
+
 export function oneLine(text: string, max = 160): string {
   return truncate(text.replace(/\s+/g, " ").trim(), max);
 }

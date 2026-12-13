@@ -23,6 +23,7 @@ import {
   str,
   truncate,
   toolResultText,
+  truncateMiddle,
 } from "../util.js";
 import { answerDecision, readDecisions } from "./decisions.js";
 import { MAX_ENTRIES, MAX_ENTRY_CHARS, MAX_FILES_TOUCHED, MAX_RESULT_CHARS } from "./limits.js";
@@ -370,7 +371,7 @@ export async function readCodexSession(session: SessionSummary): Promise<Transcr
     ) {
       // A string of function calls; a list of {type : "input_text", text} for custom tools.
       const tool = toolByCall.get(str(payload.call_id) ?? "");
-      if (tool) tool.result = truncate(toolResultText(payload.output), MAX_RESULT_CHARS);
+      if (tool) tool.result = truncateMiddle(toolResultText(payload.output), MAX_RESULT_CHARS);
     }
   });
   return entries;
