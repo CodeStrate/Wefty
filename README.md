@@ -5,6 +5,7 @@
   <p>See and edit the memory and sessions your coding agents already have,<br />and when one agent stops, let another pick the work up.</p>
     <a href="https://codestrate.github.io/wefty-site/img/wefty-demo.mp4"><img width="880" alt="Watch the Wefty demo (49 seconds): a Claude Code session handed off and continued in another agent" src="assets/wefty-demo-poster.jpg" /></a>
   <p><a href="https://codestrate.github.io/wefty-site/"><b>Website</b></a> · <a href="https://github.com/CodeStrate/Wefty/releases/latest"><b>Download</b></a></p>
+  <p><a href="https://www.producthunt.com/products/wefty?embed=true&amp;utm_source=badge-featured&amp;utm_medium=badge&amp;utm_campaign=badge-wefty" target="_blank" rel="noopener noreferrer"><img alt="Wefty - Every agent session and memory. All in one place | Product Hunt" width="250" height="54" src="https://api.producthunt.com/widgets/embed-image/v1/featured.svg?post_id=1353740&amp;theme=light&amp;t=1797260632728" /></a></p>
 
   [![release](https://img.shields.io/github/v/release/CodeStrate/Wefty?include_prereleases&label=release&color=orange)](https://github.com/CodeStrate/Wefty/releases)
   [![Electron](https://img.shields.io/badge/Electron-45-47848f?logo=electron&logoColor=white)](https://www.electronjs.org)
@@ -27,7 +28,7 @@ Wefty does three things:
 
 It isn't an agent and it isn't a sync service. It reads and writes **your local files**, runs your shell in its terminal, and does nothing else.
 
-> **Beta.** Builds are unsigned, so macOS and Windows ask once before the first launch (see [Download](#download)). macOS builds are ad-hoc signed only so they no longer show as "damaged". Cursor support is untested. Expect rough edges, and [issues](https://github.com/CodeStrate/Wefty/issues) are very welcome.
+> **Beta.** Builds are unsigned, so macOS and Windows ask once before the first launch (see [Download](#download)). macOS builds are ad-hoc signed only so they no longer show as "damaged". Cursor support is limited since 0.3.0 (see [Supported Harnesses](#supported-harnesses)). Expect rough edges, and [issues](https://github.com/CodeStrate/Wefty/issues) are very welcome.
 
 [Screenshots](#screenshots) · [Download](#download) · [Updates](#updates) · [Features](#features) · [Harnesses](#supported-harnesses) · [Build from Source](#build-from-source) · [How It Works](#how-it-works) · [Privacy](#privacy) · [Stack](#stack) · [Development](#development) · [Contributing](#contributing) · [Roadmap](#roadmap)
 
@@ -126,11 +127,13 @@ Limitations while Wefty is in beta:
 |---|---|---|---|
 | Claude Code (default) | `~/.claude/projects/*/*.jsonl` | `CLAUDE.md`, `CLAUDE.local.md`, `.claude/CLAUDE.md`, project `memory/*.md` | Tested |
 | Codex CLI | `~/.codex/sessions/**/rollout-*.jsonl` | `AGENTS.md`, generated memories | Sessions tested; DB memories untested |
-| Cursor | `state.vscdb` composer history | `.cursorrules`, `.cursor/rules`, `AGENTS.md` | Untested |
+| Cursor | `state.vscdb` composer history | `.cursorrules`, `.cursor/rules`, `AGENTS.md` | Limited since 0.3.0 |
 | Opencode | `~/.local/share/opencode/opencode.db` (2.x), `storage/` (older versions) | `AGENTS.md` | Untested |
 | Antigravity CLI | `~/.gemini/antigravity-cli` conversation index | none yet | Untested |
 
 Only Claude Code is scanned by default. Add others from the **+** next to *Harnesses* in the sidebar, or in Settings. Reports from Cursor, Opencode, and Antigravity users are very welcome.
+
+**Cursor support is limited since 0.3.0.** Cursor sessions show prompts, replies, and tool calls, but no day dividers, decision cards, or tool output, and they can't be resumed, used as a *Continue In* target, or moved to the Trash. Handing a Cursor session off to another agent still works. Further Cursor support depends on user feedback, and a later release will mark it as a legacy harness.
 
 ## Build from Source
 
