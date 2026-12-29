@@ -26,7 +26,7 @@ import {
   truncateMiddle,
 } from "../util.js";
 import { answerDecision, readDecisions } from "./decisions.js";
-import { MAX_ENTRY_CHARS, MAX_RESULT_CHARS } from "./limits.js";
+import { TranscriptLimits } from "../../shared/limits.js";
 
 export { OPENCODE_CONFIG_DIR };
 
@@ -81,7 +81,6 @@ export async function deleteOpencodeSession(id: string): Promise<void> {
   await runOpencode(["session", "delete", id]);
 }
 
-const MAX_MESSAGES = 1500;
 export const OPENCODE_V2_DB = path.join(OPENCODE_DATA_DIR, "opencode.db");
 
 // Top-level, unarchived sessions; subagents have a parent_id.
@@ -226,7 +225,7 @@ function readOpencodeDecisions(state: Record<string, unknown>): TranscriptDecisi
   return decisions;
 }
 
-async function readOpencodeV2Db(session: SessionSummary): Promise<TranscriptEntry[]> {
+async function readOpencodeV2Db(session: SessionSummary, limits: TranscriptLimits): Promise<TranscriptEntry[]> {
   const sqlQuery = `select m.id as message, m.type as role, m.data as messageData, p.type as type, p.data as data
      from session_message m left join session_part p on p.message_id = m.id
      where m.session_id = ? and m.type in ('user', 'assistant')
@@ -239,7 +238,7 @@ async function readOpencodeV2Db(session: SessionSummary): Promise<TranscriptEntr
     entries.push({
       id: String(entries.length),
       role,
-      text: truncate(text.trim(), MAX_ENTRY_CHARS),
+      text: truncate(text.trim(), limits.entryChars),
       messageAt,
     });
 
@@ -259,7 +258,7 @@ async function readOpencodeV2Db(session: SessionSummary): Promise<TranscriptEntr
         role: "tool",
         toolName,
         text: describeTool(state.input, session.cwd),
-        result: output ? truncateMiddle(output, MAX_RESULT_CHARS) : undefined,
+        result: output ? truncateMiddle(output, limits.entryChars) : undefined,
         // A failed command still reports status "completed"; only the exit code shows it.
         isError: state.status === "error" || exit !== 0,
         messageAt,
@@ -299,12 +298,12 @@ async function readOpencodeV2Db(session: SessionSummary): Promise<TranscriptEntr
   return entries;
 }
 
-export async function readOpencodeSession(session: SessionSummary): Promise<TranscriptEntry[]> {
-  if (session.sourcePath === OPENCODE_V2_DB) return await readOpencodeV2Db(session);
+export async function readOpencodeSession(session: SessionSummary, limits: TranscriptLimits): Promise<TranscriptEntry[]> {
+  if (session.sourcePath === OPENCODE_V2_DB) return await readOpencodeV2Db(session, limits);
   const storage = opencodeStorageDir();
   const messageDir = path.join(storage, "message", session.nativeId);
   const messages: { id: string; role: string; created: number }[] = [];
-  for (const entry of (await readDirSafe(messageDir)).slice(0, MAX_MESSAGES)) {
+  for (const entry of (await readDirSafe(messageDir))) {
     const message = await readJson(path.join(messageDir, entry.name));
     const id = message ? str(message.id) : null;
     if (!message || !id) continue;
@@ -337,7 +336,7 @@ export async function readOpencodeSession(session: SessionSummary): Promise<Tran
           role: "tool",
           toolName: str(part.tool) ?? "Tool",
           text: str(state.title) ?? describeTool(state.input, session.cwd),
-          result: output ? truncateMiddle(output.trim(), MAX_RESULT_CHARS) : undefined,
+          result: output ? truncateMiddle(output.trim(), limits.resultChars) : undefined,
           isError: failed,
           messageAt: message.created || undefined,
           decisions: part.tool === "question" ? readOpencodeDecisions(state) : undefined,
@@ -348,7 +347,7 @@ export async function readOpencodeSession(session: SessionSummary): Promise<Tran
       entries.push({
         id: String(entries.length),
         role: message.role === "user" ? "user" : "assistant",
-        text: truncate(text.trim(), MAX_ENTRY_CHARS),
+        text: truncate(text.trim(), limits.entryChars),
         messageAt: message.created || undefined,
       });
     }

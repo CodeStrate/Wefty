@@ -4,6 +4,7 @@ import * as path from "path";
 import { app, logger } from "../electron/runtime.js";
 
 import { HARNESS_IDS, type HarnessId, type ThemeMode, type ThemeSource } from "../shared/types.js";
+import { type TranscriptLimits, DEFAULT_LIMITS, LIMIT_RANGES, normalizeLimit } from "../shared/limits.js";
 import { isAbsolutePath } from "./platform.js";
 import { isRecord, writeFileAtomic } from "./util.js";
 
@@ -11,6 +12,9 @@ import { isRecord, writeFileAtomic } from "./util.js";
 export interface Preferences {
   /** Harnesses the user added to the library. Claude Code is the only default. */
   enabledHarnesses: HarnessId[];
+
+  /** What long transcripts keep, tune from Settings. */
+  transcriptLimits: TranscriptLimits;
   /** Custom display names keyed by absolute project path. */
   projectNames: Record<string, string>;
   /** Projects removed from the library (files untouched). */
@@ -30,6 +34,7 @@ export interface Preferences {
 
 const DEFAULTS: Preferences = {
   enabledHarnesses: ["claude-code"],
+  transcriptLimits: {...DEFAULT_LIMITS},
   projectNames: {},
   hiddenProjects: [],
   themeSource: "system",
@@ -52,6 +57,14 @@ function normalize(raw: unknown): Preferences {
   const enabled = Array.isArray(raw.enabledHarnesses)
     ? HARNESS_IDS.filter((id) => (raw.enabledHarnesses as unknown[]).includes(id))
     : DEFAULTS.enabledHarnesses;
+  const limits = isRecord(raw.transcriptLimits) ? raw.transcriptLimits : {};
+  const limit = (key: keyof TranscriptLimits) => normalizeLimit(key, limits[key])
+  const transcriptLimits: TranscriptLimits = {
+    entries : limit("entries"),
+    entryChars : limit("entryChars"),
+    resultChars : limit("resultChars"),
+  }
+
   const projectNames: Record<string, string> = {};
   if (isRecord(raw.projectNames)) {
     for (const [key, value] of Object.entries(raw.projectNames)) {
@@ -82,6 +95,7 @@ function normalize(raw: unknown): Preferences {
     raw.themeMode === "light" || raw.themeMode === "dark" ? raw.themeMode : "adaptive";
   return {
     enabledHarnesses: enabled.length > 0 ? [...enabled] : [...DEFAULTS.enabledHarnesses],
+    transcriptLimits,
     projectNames,
     projectChanges,
     hiddenProjects: [...new Set(hiddenProjects)],

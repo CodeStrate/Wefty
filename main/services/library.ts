@@ -50,7 +50,6 @@ import { ANTIGRAVITY_CLI_DIR, isAbsolutePath, isInside, TRASH_NAME } from "./pla
 import { getPreferences, updatePreferences, type Preferences } from "./preferences.js";
 import { HOME, pathExists, statOrNull, writeFileAtomic } from "./util.js";
 import { readAntigravitySession, scanAntigravity } from "./harnesses/antigravity.js";
-import { MAX_ENTRIES } from "./harnesses/limits.js";
 import { HARNESS_NAMES } from "../shared/harnesses.js";
 import { canTrash } from "../shared/trash.js";
 
@@ -121,6 +120,20 @@ export async function isDirectory(target: string): Promise<boolean> {
     (stat) => stat.isDirectory(),
     () => false,
   );
+}
+
+export function keepSessionEnds(entries: TranscriptEntry[], max: number): TranscriptEntry[] {
+  if (entries.length <= max) return entries;
+  const head = Math.floor(max / 3);
+  const tail = max - head;
+  const omitted = entries.length - head - tail;
+  const truncatedNote: TranscriptEntry = {
+    id: "omitted",
+    role: "system",
+    text: `… ${omitted.toLocaleString("en-US")} ${omitted === 1 ? "entry" : "entries"} omitted … (limit ${max.toLocaleString("en-US")}, set in Settings).`,
+  }
+
+  return [...entries.slice(0, head), truncatedNote, ...entries.slice(-tail)];
 }
 
 /** Find the closest folder above "target" in the file tree that still exists,
@@ -325,28 +338,29 @@ export async function getSessionDetail(id: string): Promise<SessionDetail> {
   const session = library.sessions.find((candidate) => candidate.id === id);
   if (!session) throw new Error(`Session not found: ${id}`);
   let entries: TranscriptEntry[];
+  const {transcriptLimits: limits} = await getPreferences();
   switch (session.harness) {
     case "claude-code":
-      entries = await readClaudeSession(session);
+      entries = await readClaudeSession(session, limits);
       break;
     case "codex":
-      entries = await readCodexSession(session);
+      entries = await readCodexSession(session, limits);
       break;
     case "cursor":
-      entries = await readCursorSession(session);
+      entries = await readCursorSession(session, limits);
       break;
     case "opencode":
-      entries = await readOpencodeSession(session);
+      entries = await readOpencodeSession(session, limits);
       break;
     case "antigravity":
-      entries = await readAntigravitySession(session);
+      entries = await readAntigravitySession(session, limits);
       break;
   }
   return {
     session,
-    entries: entries.slice(0, MAX_ENTRIES),
+    entries: keepSessionEnds(entries, limits.entries),
     totalEntries: entries.length,
-    truncated: entries.length >= MAX_ENTRIES,
+    truncated: entries.length > limits.entries,
   };
 }
 

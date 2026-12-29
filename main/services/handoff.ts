@@ -6,7 +6,7 @@ import * as path from "path";
 
 import type { MemorySummary, SessionDetail, TranscriptEntry } from "../shared/types.js";
 import { HARNESS_NAMES } from "../shared/harnesses.js";
-import { MAX_FILES_TOUCHED } from "./harnesses/limits.js";
+import { MAX_FILES_TOUCHED } from "../shared/limits.js";
 import { oneLine } from "./util.js";
 
 const RECENT_TURNS = 12;

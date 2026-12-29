@@ -16,7 +16,7 @@ import {
 } from "../util.js";
 
 import { CURSOR_USER_DIR } from "../platform.js";
-import { MAX_ENTRY_CHARS } from "./limits.js";
+import { TranscriptLimits } from "../../shared/limits.js";
 
 export { CURSOR_USER_DIR };
 const GLOBAL_DB = path.join(CURSOR_USER_DIR, "globalStorage", "state.vscdb");
@@ -111,6 +111,7 @@ function bubbleEntry(
   bubble: Record<string, unknown>,
   index: number,
   cwd: string | null,
+  limits: TranscriptLimits
 ): TranscriptEntry | null {
   const text = str(bubble.text)?.trim();
   const tool = isRecord(bubble.toolFormerData) ? bubble.toolFormerData : null;
@@ -134,11 +135,11 @@ function bubbleEntry(
   return {
     id: String(index),
     role: bubble.type === 1 ? "user" : "assistant",
-    text: truncate(text, MAX_ENTRY_CHARS),
+    text: truncate(text, limits.entryChars),
   };
 }
 
-export async function readCursorSession(session: SessionSummary): Promise<TranscriptEntry[]> {
+export async function readCursorSession(session: SessionSummary, limits: TranscriptLimits): Promise<TranscriptEntry[]> {
   const id = assertSafeId(session.nativeId);
   const rows = await querySqlite(
     GLOBAL_DB,
@@ -152,7 +153,7 @@ export async function readCursorSession(session: SessionSummary): Promise<Transc
   const entries: TranscriptEntry[] = [];
   if (Array.isArray(composer.conversation) && composer.conversation.length > 0) {
     for (const bubble of composer.conversation) {
-      const entry = isRecord(bubble) ? bubbleEntry(bubble, entries.length, session.cwd) : null;
+      const entry = isRecord(bubble) ? bubbleEntry(bubble, entries.length, session.cwd, limits) : null;
       if (entry) entries.push(entry);
     }
     return entries;
@@ -181,7 +182,7 @@ export async function readCursorSession(session: SessionSummary): Promise<Transc
   for (const header of headers) {
     const bubbleId = isRecord(header) ? str(header.bubbleId) : null;
     const bubble = bubbleId ? bubbles.get(bubbleId) : undefined;
-    const entry = bubble ? bubbleEntry(bubble, entries.length, session.cwd) : null;
+    const entry = bubble ? bubbleEntry(bubble, entries.length, session.cwd, limits) : null;
     if (entry) entries.push(entry);
   }
   return entries;

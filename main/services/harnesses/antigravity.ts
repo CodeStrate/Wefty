@@ -27,7 +27,7 @@ import {
   truncateMiddle,
 } from "../util.js";
 import { answerDecision, readDecisions } from "./decisions.js";
-import { MAX_ENTRIES, MAX_ENTRY_CHARS, MAX_RESULT_CHARS } from "./limits.js";
+import { TranscriptLimits } from "../../shared/limits.js";
 
 export { ANTIGRAVITY_CLI_DIR };
 /** Antigravity's index of conversations, including a plain-text copy of each for its search. */
@@ -304,14 +304,13 @@ function answerAgyDecisions(decisions: TranscriptDecision[], output: string): vo
 }
 
 /** The transcript from agy's step log: prompts, replies, and tool calls with their output. */
-async function readTranscript(file: string): Promise<TranscriptEntry[]> {
+async function readTranscript(file: string, limits: TranscriptLimits): Promise<TranscriptEntry[]> {
   const entries: TranscriptEntry[] = [];
   // agy doesn't link output to its call: outputs follow a step's calls in order. Some calls
   // write no output, so only the latest step's calls are waiting; anything older is dropped
   // rather than matched to the wrong call.
   const waiting: TranscriptEntry[] = [];
   await readJsonLines(file, (record) => {
-    if (entries.length >= MAX_ENTRIES) return false;
     const content = str(record.content) ?? "";
     // When this step happened; every entry from it gets this time.
     const messageAt = parseTimestamp(record.created_at) || undefined;
@@ -323,7 +322,7 @@ async function readTranscript(file: string): Promise<TranscriptEntry[]> {
           entries.push({
             id: String(entries.length),
             role: "user",
-            text: truncate(text, MAX_ENTRY_CHARS),
+            text: truncate(text, limits.entryChars),
             messageAt,
           });
         break;
@@ -334,7 +333,7 @@ async function readTranscript(file: string): Promise<TranscriptEntry[]> {
           entries.push({
             id: String(entries.length),
             role: "assistant",
-            text: truncate(content.trim(), MAX_ENTRY_CHARS),
+            text: truncate(content.trim(), limits.entryChars),
             messageAt,
           });
         }
@@ -364,7 +363,7 @@ async function readTranscript(file: string): Promise<TranscriptEntry[]> {
         const tool = waiting.shift();
         if (!tool) break;
         const output = toolOutput(content);
-        tool.result = truncateMiddle(output.text, MAX_RESULT_CHARS);
+        tool.result = truncateMiddle(output.text, limits.resultChars);
         tool.isError = output.failed;
         if (tool.decisions) answerAgyDecisions(tool.decisions, output.text);
         break;
@@ -378,7 +377,7 @@ async function readTranscript(file: string): Promise<TranscriptEntry[]> {
 }
 
 /** Fallback for conversations without a step log: the search index's plain-text chunks. */
-async function readFromIndex(id: string): Promise<TranscriptEntry[]> {
+async function readFromIndex(id: string, limits: TranscriptLimits): Promise<TranscriptEntry[]> {
   const rows = await querySqlite(
     SUMMARIES_DB,
     `select user_body as user, agent_body as agent from conversations_fts
@@ -395,16 +394,16 @@ async function readFromIndex(id: string): Promise<TranscriptEntry[]> {
         entries.push({
           id: String(entries.length),
           role,
-          text: truncate(trimmed, MAX_ENTRY_CHARS),
+          text: truncate(trimmed, limits.entryChars),
         });
     }
   }
   return entries;
 }
 
-export async function readAntigravitySession(session: SessionSummary): Promise<TranscriptEntry[]> {
+export async function readAntigravitySession(session: SessionSummary, limits: TranscriptLimits): Promise<TranscriptEntry[]> {
   const id = assertSafeId(session.nativeId);
   const file = transcriptPath(id);
-  if (await pathExists(file)) return readTranscript(file);
-  return readFromIndex(id).catch(() => []);
+  if (await pathExists(file)) return readTranscript(file, limits);
+  return readFromIndex(id, limits).catch(() => []);
 }

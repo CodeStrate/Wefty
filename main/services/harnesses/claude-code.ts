@@ -26,7 +26,7 @@ import {
   truncateMiddle,
 } from "../util.js";
 import { answerDecision, readDecisions } from "./decisions.js";
-import { MAX_ENTRIES, MAX_ENTRY_CHARS, MAX_FILES_TOUCHED, MAX_RESULT_CHARS } from "./limits.js";
+import { MAX_FILES_TOUCHED, TranscriptLimits } from "../../shared/limits.js";
 
 import { CLAUDE_ROOT } from "../platform.js";
 
@@ -263,13 +263,12 @@ function answerClaudeDecisions(decisions: TranscriptDecision[], toolUseResult: u
   }
 }
 
-export async function readClaudeSession(session: SessionSummary): Promise<TranscriptEntry[]> {
+export async function readClaudeSession(session: SessionSummary, limits: TranscriptLimits): Promise<TranscriptEntry[]> {
   const entries: TranscriptEntry[] = [];
   let lastAssistantId: string | null = null;
   const toolsById = new Map<string, TranscriptEntry>();
 
   await readJsonLines(session.sourcePath, (record) => {
-    if (entries.length >= MAX_ENTRIES) return false;
     const type = record.type;
     if ((type !== "user" && type !== "assistant") || record.isSidechain === true) return;
     const message = isRecord(record.message) ? record.message : null;
@@ -285,7 +284,7 @@ export async function readClaudeSession(session: SessionSummary): Promise<Transc
           if (!isRecord(part) || part.type !== "tool_result") continue; // skip non tool result content
           const tool = toolsById.get(str(part.tool_use_id) ?? "");
           if (!tool) continue;
-          tool.result = truncateMiddle(toolResultText(part.content), MAX_RESULT_CHARS);
+          tool.result = truncateMiddle(toolResultText(part.content), limits.resultChars);
           tool.isError = part.is_error === true;
           if (tool.decisions) answerClaudeDecisions(tool.decisions, record.toolUseResult);
         }
@@ -297,7 +296,7 @@ export async function readClaudeSession(session: SessionSummary): Promise<Transc
         id: String(entries.length),
         /** Compaction summaries written by Claude Agent won't count as user (your) messages anymore */
         role: prompt.command || record.isCompactSummary === true ? "system" : "user",
-        text: truncate(prompt.text, MAX_ENTRY_CHARS),
+        text: truncate(prompt.text, limits.resultChars),
         messageAt,
       });
       return;
@@ -310,12 +309,12 @@ export async function readClaudeSession(session: SessionSummary): Promise<Transc
       if (part.type === "text" && typeof part.text === "string" && part.text.trim()) {
         const last = entries[entries.length - 1];
         if (last?.role === "assistant" && messageId && lastAssistantId === messageId) {
-          last.text = truncate(`${last.text}\n\n${part.text}`, MAX_ENTRY_CHARS);
+          last.text = truncate(`${last.text}\n\n${part.text}`, limits.entryChars);
         } else {
           entries.push({
             id: String(entries.length),
             role: "assistant",
-            text: truncate(part.text, MAX_ENTRY_CHARS),
+            text: truncate(part.text, limits.entryChars),
             messageAt,
           });
         }
