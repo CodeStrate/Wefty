@@ -12,6 +12,7 @@ import type {
   TrashResult,
 } from "@main/shared/types";
 import { invoke, onNotification } from "./bridge";
+import type { TranscriptLimits } from "@main/shared/limits";
 
 const LIBRARY_KEY = ["library"] as const;
 
@@ -94,6 +95,13 @@ export function useSetHarnessEnabled() {
   return useLibraryMutation(
     (input: { id: HarnessId; enabled: boolean }) =>
       ipc().invoke<LibrarySnapshot>("harness:setEnabled", input),
+    (library) => library,
+  );
+}
+export function useSetTranscriptLimit() {
+  return useLibraryMutation(
+    (input: { key: keyof TranscriptLimits; value: number }) =>
+      ipc().invoke<LibrarySnapshot>("library:setTranscriptLimit", input),
     (library) => library,
   );
 }

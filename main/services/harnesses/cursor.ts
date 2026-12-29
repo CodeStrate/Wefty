@@ -111,7 +111,7 @@ function bubbleEntry(
   bubble: Record<string, unknown>,
   index: number,
   cwd: string | null,
-  limits: TranscriptLimits
+  limits: TranscriptLimits,
 ): TranscriptEntry | null {
   const text = str(bubble.text)?.trim();
   const tool = isRecord(bubble.toolFormerData) ? bubble.toolFormerData : null;
@@ -139,7 +139,10 @@ function bubbleEntry(
   };
 }
 
-export async function readCursorSession(session: SessionSummary, limits: TranscriptLimits): Promise<TranscriptEntry[]> {
+export async function readCursorSession(
+  session: SessionSummary,
+  limits: TranscriptLimits,
+): Promise<TranscriptEntry[]> {
   const id = assertSafeId(session.nativeId);
   const rows = await querySqlite(
     GLOBAL_DB,
@@ -153,7 +156,9 @@ export async function readCursorSession(session: SessionSummary, limits: Transcr
   const entries: TranscriptEntry[] = [];
   if (Array.isArray(composer.conversation) && composer.conversation.length > 0) {
     for (const bubble of composer.conversation) {
-      const entry = isRecord(bubble) ? bubbleEntry(bubble, entries.length, session.cwd, limits) : null;
+      const entry = isRecord(bubble)
+        ? bubbleEntry(bubble, entries.length, session.cwd, limits)
+        : null;
       if (entry) entries.push(entry);
     }
     return entries;

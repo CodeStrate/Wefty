@@ -4,7 +4,7 @@ import * as path from "path";
 import { app, logger } from "../electron/runtime.js";
 
 import { HARNESS_IDS, type HarnessId, type ThemeMode, type ThemeSource } from "../shared/types.js";
-import { type TranscriptLimits, DEFAULT_LIMITS, LIMIT_RANGES, normalizeLimit } from "../shared/limits.js";
+import { type TranscriptLimits, DEFAULT_LIMITS, normalizeLimit } from "../shared/limits.js";
 import { isAbsolutePath } from "./platform.js";
 import { isRecord, writeFileAtomic } from "./util.js";
 
@@ -34,7 +34,7 @@ export interface Preferences {
 
 const DEFAULTS: Preferences = {
   enabledHarnesses: ["claude-code"],
-  transcriptLimits: {...DEFAULT_LIMITS},
+  transcriptLimits: { ...DEFAULT_LIMITS },
   projectNames: {},
   hiddenProjects: [],
   themeSource: "system",
@@ -58,12 +58,12 @@ function normalize(raw: unknown): Preferences {
     ? HARNESS_IDS.filter((id) => (raw.enabledHarnesses as unknown[]).includes(id))
     : DEFAULTS.enabledHarnesses;
   const limits = isRecord(raw.transcriptLimits) ? raw.transcriptLimits : {};
-  const limit = (key: keyof TranscriptLimits) => normalizeLimit(key, limits[key])
+  const limit = (key: keyof TranscriptLimits) => normalizeLimit(key, limits[key]);
   const transcriptLimits: TranscriptLimits = {
-    entries : limit("entries"),
-    entryChars : limit("entryChars"),
-    resultChars : limit("resultChars"),
-  }
+    entries: limit("entries"),
+    entryChars: limit("entryChars"),
+    resultChars: limit("resultChars"),
+  };
 
   const projectNames: Record<string, string> = {};
   if (isRecord(raw.projectNames)) {

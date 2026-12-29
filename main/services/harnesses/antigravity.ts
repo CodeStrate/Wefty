@@ -401,7 +401,10 @@ async function readFromIndex(id: string, limits: TranscriptLimits): Promise<Tran
   return entries;
 }
 
-export async function readAntigravitySession(session: SessionSummary, limits: TranscriptLimits): Promise<TranscriptEntry[]> {
+export async function readAntigravitySession(
+  session: SessionSummary,
+  limits: TranscriptLimits,
+): Promise<TranscriptEntry[]> {
   const id = assertSafeId(session.nativeId);
   const file = transcriptPath(id);
   if (await pathExists(file)) return readTranscript(file, limits);

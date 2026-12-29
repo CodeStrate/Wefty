@@ -23,6 +23,8 @@ import {
   toast,
   useTheme,
   type ThemePreset,
+  Input,
+  Text,
 } from "@renderer/ui";
 
 import type { HarnessInfo, ThemeInfo } from "@main/shared/types";
@@ -44,7 +46,36 @@ import {
   useLibraryUpdates,
   useSetHarnessEnabled,
   useSetProjectHidden,
+  useSetTranscriptLimit,
 } from "../lib/library-api";
+import { LIMIT_RANGES, type TranscriptLimits } from "@main/shared/limits";
+
+const LIMIT_FIELDS: {
+  key: keyof TranscriptLimits;
+  label: string;
+  description: string;
+  unit: string;
+}[] = [
+  {
+    key: "entries",
+    label: "Entries kept",
+    description:
+      "Very long sessions keep their start and their most recent entries; the middle is skipped.",
+    unit: "entries",
+  },
+  {
+    key: "entryChars",
+    label: "Characters per message",
+    description: "Longer messages are cut at the end.",
+    unit: "characters",
+  },
+  {
+    key: "resultChars",
+    label: "Characters of tool output",
+    description: "Longer output keeps its start and end, where errors are.",
+    unit: "characters",
+  },
+];
 
 function harnessDescription(harness: HarnessInfo): string {
   const device = getOSLabel("device");
@@ -53,6 +84,69 @@ function harnessDescription(harness: HarnessInfo): string {
   return `${plural(harness.sessionCount, "session")} · ${harness.memoryCount} ${
     harness.memoryCount === 1 ? "memory" : "memories"
   }`;
+}
+
+function LimitField({
+  id,
+  label,
+  description,
+  unit,
+  limitKey,
+  saved,
+  onSave,
+  disabled,
+}: {
+  id: string;
+  label: string;
+  description: string;
+  unit: string;
+  limitKey: keyof TranscriptLimits;
+  saved: number;
+  onSave: (key: keyof TranscriptLimits, value: number) => void;
+  disabled: boolean;
+}) {
+  const format = (value: number) => value.toLocaleString("en-US");
+  const range = LIMIT_RANGES[limitKey];
+  const [draft, setDraft] = useState(String(format(saved)));
+  // A save (or Reset) changes the stored value; show that instead of what was typed
+  useEffect(() => setDraft(String(format(saved))), [saved]);
+
+  const commitValue = () => {
+    const value = Number(draft.replace(/[,\s]/g, ""));
+    if (draft.trim() === "" || !Number.isFinite(value)) return setDraft(String(format(saved)));
+    if (value !== saved) onSave(limitKey, value);
+  };
+
+  return (
+    <Field orientation="horizontal">
+      <FieldContent>
+        <FieldLabel htmlFor={id}>{label}</FieldLabel>
+        <FieldDescription>
+          {`${description} ${format(range.min)} to ${format(range.max)}`}{" "}
+        </FieldDescription>
+      </FieldContent>
+      <div className="flex shrink-0 items-center gap-2">
+        <Input
+          id={id}
+          type="text"
+          inputMode="numeric"
+          size="small"
+          className="w-20 text-right tabular-nums"
+          value={draft}
+          disabled={disabled}
+          onChange={(event) => setDraft(event.target.value)}
+          onBlur={commitValue}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") event.currentTarget.blur();
+            if (event.key === "Escape") setDraft(String(format(saved)));
+          }}
+        />
+        <Text variant="small" color="tertiary" className="w-16">
+          {unit}
+        </Text>
+      </div>
+    </Field>
+  );
 }
 
 function UpdateSettings() {
@@ -123,6 +217,8 @@ function LibrarySettings() {
   const library = useLibrary();
   const setHarnessEnabled = useSetHarnessEnabled();
   const setProjectHidden = useSetProjectHidden();
+  const setLimit = useSetTranscriptLimit();
+  const limits = library.data?.transcriptLimits;
   useLibraryUpdates();
 
   const harnesses = HARNESS_ORDER.map((id) =>
@@ -161,6 +257,38 @@ function LibrarySettings() {
               />
             </Field>
           ))}
+        </FieldGroup>
+      </FieldSet>
+      <FieldSet>
+        <FieldLegend>Long sessions</FieldLegend>
+        <FieldDescription>
+          Higher limits can show more of longer sessions, but use more memory.
+        </FieldDescription>
+        <FieldGroup>
+          {limits
+            ? LIMIT_FIELDS.map((limit) => (
+                <LimitField
+                  key={limit.key}
+                  id={`limit-${limit.key}`}
+                  label={limit.label}
+                  description={limit.description}
+                  unit={limit.unit}
+                  limitKey={limit.key}
+                  saved={limits[limit.key]}
+                  disabled={setLimit.isPending}
+                  onSave={(key, value) => {
+                    setLimit.mutate(
+                      { key, value },
+                      {
+                        onError: (error) => {
+                          toast.error(`Couldn't save the limit: ${errorMessage(error)}`);
+                        },
+                      },
+                    );
+                  }}
+                />
+              ))
+            : null}
         </FieldGroup>
       </FieldSet>
 

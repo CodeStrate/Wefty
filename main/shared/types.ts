@@ -3,6 +3,8 @@
  * Renderer code imports these with `import type` only.
  */
 
+import type { TranscriptLimits } from "./limits.js";
+
 export interface CreatedTerminal {
   id: string;
   cwd: string;
@@ -101,6 +103,7 @@ export interface LibrarySnapshot {
   projects: ProjectSummary[];
   /** Projects the user removed from the library. */
   hiddenProjects: { path: string; name: string }[];
+  transcriptLimits: TranscriptLimits;
   scannedAt: number;
   errors: ScanError[];
 }

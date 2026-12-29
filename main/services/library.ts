@@ -52,6 +52,7 @@ import { HOME, pathExists, statOrNull, writeFileAtomic } from "./util.js";
 import { readAntigravitySession, scanAntigravity } from "./harnesses/antigravity.js";
 import { HARNESS_NAMES } from "../shared/harnesses.js";
 import { canTrash } from "../shared/trash.js";
+import type { TranscriptLimits } from "../shared/limits.js";
 
 const MAX_MEMORY_READ_BYTES = 2 * 1024 * 1024;
 const WATCH_DEBOUNCE_MS = 2500;
@@ -131,7 +132,7 @@ export function keepSessionEnds(entries: TranscriptEntry[], max: number): Transc
     id: "omitted",
     role: "system",
     text: `… ${omitted.toLocaleString("en-US")} ${omitted === 1 ? "entry" : "entries"} omitted … (limit ${max.toLocaleString("en-US")}, set in Settings).`,
-  }
+  };
 
   return [...entries.slice(0, head), truncatedNote, ...entries.slice(-tail)];
 }
@@ -310,6 +311,7 @@ async function buildSnapshot(): Promise<LibrarySnapshot> {
       path: projectPath,
       name: projectName(projectPath, prefs),
     })),
+    transcriptLimits: prefs.transcriptLimits,
     scannedAt: Date.now(),
     errors,
   };
@@ -338,7 +340,7 @@ export async function getSessionDetail(id: string): Promise<SessionDetail> {
   const session = library.sessions.find((candidate) => candidate.id === id);
   if (!session) throw new Error(`Session not found: ${id}`);
   let entries: TranscriptEntry[];
-  const {transcriptLimits: limits} = await getPreferences();
+  const { transcriptLimits: limits } = await getPreferences();
   switch (session.harness) {
     case "claude-code":
       entries = await readClaudeSession(session, limits);
@@ -458,6 +460,16 @@ export async function setProjectHidden(
     if (hidden) next.add(projectPath);
     else next.delete(projectPath);
     draft.hiddenProjects = [...next];
+  });
+  return refreshLibrary();
+}
+/** Setter for transcript limits in Settings, saves the limit (normalize clamps it already) */
+export async function setTranscriptLimit(
+  key: keyof TranscriptLimits,
+  value: number,
+): Promise<LibrarySnapshot> {
+  await updatePreferences((draft) => {
+    draft.transcriptLimits[key] = value;
   });
   return refreshLibrary();
 }

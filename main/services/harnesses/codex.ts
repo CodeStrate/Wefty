@@ -289,7 +289,10 @@ function answerCodexDecisions(open: TranscriptDecision[], text: string): string 
     .trim();
 }
 
-export async function readCodexSession(session: SessionSummary, limits: TranscriptLimits): Promise<TranscriptEntry[]> {
+export async function readCodexSession(
+  session: SessionSummary,
+  limits: TranscriptLimits,
+): Promise<TranscriptEntry[]> {
   const entries: TranscriptEntry[] = [];
   const toolByCall = new Map<string, TranscriptEntry>();
   // Questions Codex asked that you haven't answered yet. Codex keeps working meanwhile.

@@ -15,6 +15,7 @@ import {
   saveMemory,
   setHarnessEnabled,
   setProjectHidden,
+  setTranscriptLimit,
   startWatching,
   stopWatching,
   trashItem,
@@ -23,6 +24,7 @@ import {
 import { HARNESS_IDS, type HarnessId } from "../shared/types.js";
 import { isAbsolutePath } from "../services/platform.js";
 import { isRecord } from "../services/util.js";
+import { isLimitKey } from "../shared/limits.js";
 
 function requireBoolean(params: unknown, key: string, channel: string): boolean {
   const value = isRecord(params) ? params[key] : undefined;
@@ -145,6 +147,21 @@ export function registerLibraryHandlers(): void {
   ipcMain.handle("project:setHidden", async (_event, params: unknown) => {
     const projectPath = requireProjectPath(params, "project:setHidden");
     return setProjectHidden(projectPath, requireBoolean(params, "hidden", "project:setHidden"));
+  });
+
+  ipcMain.handle("library:setTranscriptLimit", async (_event, params: unknown) => {
+    const key = isRecord(params) ? params.key : undefined;
+    const value = isRecord(params) ? params.value : undefined;
+    if (!isLimitKey(key)) {
+      throw new Error(`library:setTranscriptLimit: unknown key: "${key}"`);
+    }
+    if (typeof value !== "number" || !Number.isFinite(value)) {
+      throw new Error(
+        `library:setTranscriptLimit: invalid limit value: "${value}"; must be a "number"`,
+      );
+    }
+
+    return setTranscriptLimit(key, value);
   });
 
   ipcMain.handle("project:trash", async (_event, params: unknown) => {
