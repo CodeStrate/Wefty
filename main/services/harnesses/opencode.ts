@@ -225,7 +225,10 @@ function readOpencodeDecisions(state: Record<string, unknown>): TranscriptDecisi
   return decisions;
 }
 
-async function readOpencodeV2Db(session: SessionSummary, limits: TranscriptLimits): Promise<TranscriptEntry[]> {
+async function readOpencodeV2Db(
+  session: SessionSummary,
+  limits: TranscriptLimits,
+): Promise<TranscriptEntry[]> {
   const sqlQuery = `select m.id as message, m.type as role, m.data as messageData, p.type as type, p.data as data
      from session_message m left join session_part p on p.message_id = m.id
      where m.session_id = ? and m.type in ('user', 'assistant')
@@ -258,7 +261,7 @@ async function readOpencodeV2Db(session: SessionSummary, limits: TranscriptLimit
         role: "tool",
         toolName,
         text: describeTool(state.input, session.cwd),
-        result: output ? truncateMiddle(output, limits.entryChars) : undefined,
+        result: output ? truncateMiddle(output, limits.resultChars) : undefined,
         // A failed command still reports status "completed"; only the exit code shows it.
         isError: state.status === "error" || exit !== 0,
         messageAt,
@@ -298,12 +301,15 @@ async function readOpencodeV2Db(session: SessionSummary, limits: TranscriptLimit
   return entries;
 }
 
-export async function readOpencodeSession(session: SessionSummary, limits: TranscriptLimits): Promise<TranscriptEntry[]> {
+export async function readOpencodeSession(
+  session: SessionSummary,
+  limits: TranscriptLimits,
+): Promise<TranscriptEntry[]> {
   if (session.sourcePath === OPENCODE_V2_DB) return await readOpencodeV2Db(session, limits);
   const storage = opencodeStorageDir();
   const messageDir = path.join(storage, "message", session.nativeId);
   const messages: { id: string; role: string; created: number }[] = [];
-  for (const entry of (await readDirSafe(messageDir))) {
+  for (const entry of await readDirSafe(messageDir)) {
     const message = await readJson(path.join(messageDir, entry.name));
     const id = message ? str(message.id) : null;
     if (!message || !id) continue;

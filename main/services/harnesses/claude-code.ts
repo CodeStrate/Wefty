@@ -263,7 +263,10 @@ function answerClaudeDecisions(decisions: TranscriptDecision[], toolUseResult: u
   }
 }
 
-export async function readClaudeSession(session: SessionSummary, limits: TranscriptLimits): Promise<TranscriptEntry[]> {
+export async function readClaudeSession(
+  session: SessionSummary,
+  limits: TranscriptLimits,
+): Promise<TranscriptEntry[]> {
   const entries: TranscriptEntry[] = [];
   let lastAssistantId: string | null = null;
   const toolsById = new Map<string, TranscriptEntry>();
@@ -296,7 +299,7 @@ export async function readClaudeSession(session: SessionSummary, limits: Transcr
         id: String(entries.length),
         /** Compaction summaries written by Claude Agent won't count as user (your) messages anymore */
         role: prompt.command || record.isCompactSummary === true ? "system" : "user",
-        text: truncate(prompt.text, limits.resultChars),
+        text: truncate(prompt.text, limits.entryChars),
         messageAt,
       });
       return;
