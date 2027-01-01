@@ -105,6 +105,12 @@ export function useSetTranscriptLimit() {
     (library) => library,
   );
 }
+export function useResetTranscriptLimits() {
+  return useLibraryMutation(
+    () => ipc().invoke<LibrarySnapshot>("library:resetTranscriptLimits"),
+    (library) => library,
+  );
+}
 
 export function useRenameProject() {
   return useLibraryMutation(

@@ -16,6 +16,7 @@ import {
   setHarnessEnabled,
   setProjectHidden,
   setTranscriptLimit,
+  resetTranscriptLimits,
   startWatching,
   stopWatching,
   trashItem,
@@ -162,6 +163,10 @@ export function registerLibraryHandlers(): void {
     }
 
     return setTranscriptLimit(key, value);
+  });
+
+  ipcMain.handle("library:resetTranscriptLimits", async (_event) => {
+    return resetTranscriptLimits();
   });
 
   ipcMain.handle("project:trash", async (_event, params: unknown) => {

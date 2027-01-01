@@ -44,11 +44,17 @@ import { HARNESS_ORDER } from "../lib/harness";
 import {
   useLibrary,
   useLibraryUpdates,
+  useResetTranscriptLimits,
   useSetHarnessEnabled,
   useSetProjectHidden,
   useSetTranscriptLimit,
 } from "../lib/library-api";
-import { LIMIT_RANGES, type TranscriptLimits } from "@main/shared/limits";
+import {
+  LIMIT_RANGES,
+  DEFAULT_LIMITS,
+  type TranscriptLimits,
+  normalizeLimit,
+} from "@main/shared/limits";
 
 const LIMIT_FIELDS: {
   key: keyof TranscriptLimits;
@@ -112,8 +118,9 @@ function LimitField({
   useEffect(() => setDraft(String(format(saved))), [saved]);
 
   const commitValue = () => {
-    const value = Number(draft.replace(/[,\s]/g, ""));
-    if (draft.trim() === "" || !Number.isFinite(value)) return setDraft(String(format(saved)));
+    const typed = Number(draft.replace(/[,\s]/g, ""));
+    const value = draft.trim() === "" ? saved : normalizeLimit(limitKey, typed);
+    setDraft(format(value));
     if (value !== saved) onSave(limitKey, value);
   };
 
@@ -218,8 +225,15 @@ function LibrarySettings() {
   const setHarnessEnabled = useSetHarnessEnabled();
   const setProjectHidden = useSetProjectHidden();
   const setLimit = useSetTranscriptLimit();
+  const resetLimits = useResetTranscriptLimits();
   const limits = library.data?.transcriptLimits;
   useLibraryUpdates();
+
+  const isDefault =
+    !!limits && LIMIT_FIELDS.every(({ key }) => limits[key] === DEFAULT_LIMITS[key]);
+
+  const formatDefaultLimits = (key: keyof TranscriptLimits) =>
+    DEFAULT_LIMITS[key].toLocaleString("en-US");
 
   const harnesses = HARNESS_ORDER.map((id) =>
     library.data?.harnesses.find((harness) => harness.id === id),
@@ -289,6 +303,30 @@ function LibrarySettings() {
                 />
               ))
             : null}
+          {limits ? (
+            <Field orientation="horizontal">
+              <FieldContent>
+                <FieldLabel>Reset limits</FieldLabel>
+                <FieldDescription>
+                  Reset back to {formatDefaultLimits("entries")} entries,{" "}
+                  {formatDefaultLimits("entryChars")} characters per message and{" "}
+                  {formatDefaultLimits("resultChars")} characters of tool output.
+                </FieldDescription>
+              </FieldContent>
+              <Button
+                size="small"
+                disabled={isDefault || resetLimits.isPending}
+                onClick={() =>
+                  resetLimits.mutate(undefined, {
+                    onError: (error) =>
+                      toast.error(`Couldn't reset the limits: ${errorMessage(error)}`),
+                  })
+                }
+              >
+                Reset to Defaults
+              </Button>
+            </Field>
+          ) : null}
         </FieldGroup>
       </FieldSet>
 

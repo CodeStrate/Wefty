@@ -52,7 +52,7 @@ import { HOME, pathExists, statOrNull, writeFileAtomic } from "./util.js";
 import { readAntigravitySession, scanAntigravity } from "./harnesses/antigravity.js";
 import { HARNESS_NAMES } from "../shared/harnesses.js";
 import { canTrash } from "../shared/trash.js";
-import type { TranscriptLimits } from "../shared/limits.js";
+import { DEFAULT_LIMITS, type TranscriptLimits } from "../shared/limits.js";
 
 const MAX_MEMORY_READ_BYTES = 2 * 1024 * 1024;
 const WATCH_DEBOUNCE_MS = 2500;
@@ -470,6 +470,12 @@ export async function setTranscriptLimit(
 ): Promise<LibrarySnapshot> {
   await updatePreferences((draft) => {
     draft.transcriptLimits[key] = value;
+  });
+  return refreshLibrary();
+}
+export async function resetTranscriptLimits(): Promise<LibrarySnapshot> {
+  await updatePreferences((draft) => {
+    draft.transcriptLimits = { ...DEFAULT_LIMITS };
   });
   return refreshLibrary();
 }
